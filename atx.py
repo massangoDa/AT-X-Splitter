@@ -2339,7 +2339,10 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
             pass
 
     sequence_long_rows = []
-    if sequence_adopted:
+    # 終了の探索中心と長尺判定は、ロゴ列採用時だけでなく対応付けが
+    # ほぼ全話に付いた場合も作る。再補正でDPが全て対応付けると
+    # ロゴ列採用にならず、長尺話の終了が通常話の位置に残るため。
+    if sequence_adopted or (pairs and len(pairs) >= max(3, n - 1)):
         # ロゴ間隔が中央値の1.6倍以上ある先頭・最終話は長尺と判定
         # できる（初回1時間SPなど）。外部データベースに頼らず、実測
         # したロゴ列そのものが根拠になる。中段話は対象にしない。
@@ -5117,7 +5120,8 @@ class Snapper(QThread):
                  expected=None, locked=None, profile=None,
                  collect_only=False, episode_len=0.0, excluded=None,
                  scan_range=None, logo_candidates=None,
-                 thumbnail_support=None, logo_expected=None):
+                 thumbnail_support=None, logo_expected=None,
+                 long_rows=None):
         super().__init__()
         self.src, self.bounds, self.dur = src, bounds, dur   # bounds=[(row, col, t)] 行順・開始→終了
         # 検出条件はプロファイル単位で保持する。未指定なら既定値を使う。
@@ -5147,6 +5151,8 @@ class Snapper(QThread):
         self.collect_only = bool(collect_only)
         # 先送り収集の範囲を1話分に合わせるための本編長（0なら既定上限）。
         self.episode_len = float(episode_len or 0.0)
+        # 長尺と分かっている行。終了が通常話の長さで確定したら棄却する。
+        self.long_rows = {int(r) for r in (long_rows or ())}
         # 部分再検証（長尺変更後の「変更した話以降」）では、先頭境界の
         # 直前の確定位置を prev_end として渡す。None なら先頭から全区間。
         self.initial_prev_end = prev_end
@@ -6879,6 +6885,22 @@ class Snapper(QThread):
                             best = sane
                             source = "sanity"
                             reason = "middle_end_length"
+                        elif (row in self.long_rows
+                                and self.episode_len > 0.0
+                                and prev_end is not None
+                                and best - prev_end
+                                < 1.45 * self.episode_len):
+                            # 長尺話の終了が通常話の長さで確定したら
+                            # 境界ミス。探索中心か開始+2話分へ戻す。
+                            sane = (exp if exp - prev_end
+                                    >= 1.45 * self.episode_len
+                                    else prev_end + 2.0 * self.episode_len)
+                            LOGO_LOG.info(
+                                "long end sanitized: row=%d %.2f -> %.2f",
+                                row, best, sane)
+                            best = sane
+                            source = "sanity"
+                            reason = "long_end_length"
                 # 指定範囲スキャンでは、検出位置が範囲外へ漏れないようにする。
                 best = self._clamp_result(best)
                 # 採用・不採用の理由を、検出結果とは独立に記録する。
@@ -14511,7 +14533,11 @@ class Win(QMainWindow):
             else:
                 self._handle_snap_failure(None, "対象の境界がありません")
             return
-        snapper_kwargs = {"episode_len": float(e or 0.0)}
+        snapper_kwargs = {
+            "episode_len": float(e or 0.0),
+            "long_rows": ({r for r in range(job.N) if job.long[r]}
+                          | set(getattr(job, "logo_long_rows", None) or ())),
+        }
         if prev_end is not None:
             snapper_kwargs["prev_end"] = prev_end
         if manual:

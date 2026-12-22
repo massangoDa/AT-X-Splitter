@@ -176,6 +176,11 @@ class SequenceLayoutTest(unittest.TestCase):
                   for key, hyp in result["hypotheses"].items()
                   if key[1] == 3}
         self.assertAlmostEqual(starts[1], 3302.0, delta=5.0)
+        ends = {key[0]: hyp["position"]
+                for key, hyp in result["hypotheses"].items()
+                if key[1] == 4}
+        # Long first episode end center must be ~48min, not 24min.
+        self.assertAlmostEqual(ends[0], 2882.0, delta=120.0)
 
     def test_regular_layout_unchanged(self):
         mapper = load_mapper()
