@@ -1,0 +1,119 @@
+"""Logo sequence-layout mapping tests (irregular layouts).
+
+Uses the real logo segment ends measured on 2026-12-22 for
+『佐々木とピーちゃん』 (first episode is a 1-hour special) and
+『ニートくノ一となぜか同棲はじめました』 (12 episodes + Ex.01).
+"""
+
+import ast
+import logging
+import math
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+
+def load_mapper():
+    src = Path(__file__).with_name("atx.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    wanted = {
+        "logo_junction_times", "_logo_lead_prior", "_logo_match_score",
+        "_logo_sequence_pairs", "map_logo_occurrences", "_median",
+        "boundary_is_locked", "boundary_is_excluded",
+    }
+    nodes = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in wanted:
+            nodes.append(node)
+        elif isinstance(node, ast.Assign):
+            names = {t.id for t in node.targets if isinstance(t, ast.Name)}
+            if names & {"COL_START", "COL_END"} or any(
+                    name.startswith("LOGO_FIRST_") for name in names):
+                nodes.append(node)
+    namespace = {
+        "math": math,
+        "LOGO_LOG": logging.getLogger("test"),
+        "LOGO_MIN_CONFIDENCE": 0.65,
+    }
+    # Constants first, then functions (order in file is fine, but
+    # LOGO_FIRST_MIN_CONFIDENCE references LOGO_MIN_CONFIDENCE).
+    code = compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec")
+    exec(code, namespace)
+    return namespace["map_logo_occurrences"]
+
+
+def make_job(n, duration, period, head=2.0):
+    vals = {}
+    expected = {}
+    for row in range(n):
+        vals[(row, 3)] = head + row * period
+        vals[(row, 4)] = head + row * period + period - 360.0
+        expected[(row, 3)] = head + row * period
+        expected[(row, 4)] = head + row * period + period - 360.0
+    return SimpleNamespace(
+        title="test", N=n, D=duration, vals=vals, expected=expected,
+        manual=set(), locked=set(), excluded=set(),
+        episode_label=lambda row: f"E{row + 1:02d}")
+
+
+def segments(ends):
+    return [SimpleNamespace(start=end - 4.0, end=end, confidence=0.99,
+                            similarity=0.95, frames=8,
+                            peak=SimpleNamespace(time=end - 1.0))
+            for end in ends]
+
+
+SASAKI_ENDS = [0.6, 3300.6, 4980.6, 6660.6, 8340.6, 10020.6, 11700.6,
+               13320.6, 14940.6, 16560.6, 18180.6, 19800.6]
+NEET_ENDS = [780.0, 1560.0, 2340.0, 3120.0, 3900.0, 4740.0, 5580.0,
+             6420.0, 7260.0, 8099.9, 8999.9, 9899.9]
+
+
+class SequenceLayoutTest(unittest.TestCase):
+    def test_sasaki_first_episode_long(self):
+        mapper = load_mapper()
+        job = make_job(12, 21589.533, 1800.0)
+        result = mapper(job, segments(SASAKI_ENDS))
+        self.assertEqual(result["matched_count"], 12)
+        self.assertEqual(result["extra_count"], 0)
+        self.assertEqual(result["missing_keys"], [])
+        starts = {key[0]: hyp["position"]
+                  for key, hyp in result["hypotheses"].items()
+                  if key[1] == 3}
+        # E02 starts after the long first episode, not at 30min.
+        self.assertAlmostEqual(starts[1], 3303.1, delta=3.0)
+        self.assertAlmostEqual(starts[11], 19803.1, delta=3.0)
+
+    def test_neet_thirteen_units_no_first_logo(self):
+        mapper = load_mapper()
+        job = make_job(13, 10788.977, 900.0)
+        result = mapper(job, segments(NEET_ENDS))
+        self.assertEqual(result["matched_count"], 12)
+        self.assertEqual(result["extra_count"], 0)
+        self.assertEqual(result["missing_keys"], [(0, 3)])
+        starts = {key[0]: hyp["position"]
+                  for key, hyp in result["hypotheses"].items()
+                  if key[1] == 3}
+        self.assertAlmostEqual(starts[4], 3122.5, delta=3.0)
+        self.assertAlmostEqual(starts[12], 9902.4, delta=3.0)
+
+    def test_neet_twelve_episodes_not_forced(self):
+        # With N=12 the first logo is 13min in; sequence layout must
+        # not pretend it is E01. DP result stands (extra/missing).
+        mapper = load_mapper()
+        job = make_job(12, 10788.977, 900.0)
+        result = mapper(job, segments(NEET_ENDS))
+        self.assertLess(result["matched_count"], 12)
+
+    def test_regular_layout_unchanged(self):
+        mapper = load_mapper()
+        ends = [1.2 + row * 1500.0 for row in range(12)]
+        job = make_job(12, 19788.902, 1500.0)
+        result = mapper(job, segments(ends))
+        self.assertEqual(result["matched_count"], 12)
+        self.assertEqual(result["extra_count"], 0)
+        self.assertEqual(result["missing_keys"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

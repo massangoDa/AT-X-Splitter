@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.rej
+*.orig
+assets/opening_refs/atx_logo.png
