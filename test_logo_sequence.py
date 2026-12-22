@@ -159,6 +159,24 @@ class SequenceLayoutTest(unittest.TestCase):
             sanitize(0, 11, 2.0, 2.0 + 2925.0, 2.0 + 2880.0, 1440.0),
             2.0 + 2925.0)
 
+    def test_sasaki_remap_after_long(self):
+        # After E01 is marked long, expected starts shift; remapping the
+        # saved occurrences must put the second logo on E02, not E03.
+        mapper = load_mapper()
+        job = make_job(12, 21589.533, 1800.0)
+        job.long[0] = True
+        for row in range(12):
+            start = 2.0 + (row + (1 if row >= 1 else 0)) * 1620.0
+            job.vals[(row, 3)] = start
+            job.vals[(row, 4)] = start + 1440.0
+            job.expected[(row, 3)] = start
+            job.expected[(row, 4)] = start + 1440.0
+        result = mapper(job, segments(SASAKI_ENDS))
+        starts = {key[0]: hyp["position"]
+                  for key, hyp in result["hypotheses"].items()
+                  if key[1] == 3}
+        self.assertAlmostEqual(starts[1], 3302.0, delta=5.0)
+
     def test_regular_layout_unchanged(self):
         mapper = load_mapper()
         ends = [1.2 + row * 1500.0 for row in range(12)]

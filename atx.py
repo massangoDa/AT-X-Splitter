@@ -14318,6 +14318,40 @@ class Win(QMainWindow):
         else:
             self._snap_scope_kind = "full"
 
+        # 保存済みのロゴ出現がある場合は、現在の予測・長尺設定で
+        # 対応付けをやり直す。長尺を付け直した後の再補正で、古い
+        # 対応付け（2話目のロゴが3話目に付く等）を引き継がないため。
+        if self._snap_scope_kind in ("full", "tail"):
+            occurrences = list(getattr(job, "logo_occurrences", None) or ())
+            if occurrences:
+                try:
+                    from types import SimpleNamespace
+                    segments = [
+                        SimpleNamespace(
+                            start=float(o.get("start", 0.0)),
+                            end=float(o.get("end", 0.0)),
+                            confidence=float(o.get("confidence", 0.0)),
+                            similarity=float(o.get("similarity", 0.0)),
+                            frames=int(o.get("frames", 0)),
+                            peak=float(o.get("peak", o.get("end", 0.0))))
+                        for o in occurrences if isinstance(o, dict)]
+                    mapping = map_logo_occurrences(job, segments)
+                    if mapping.get("hypotheses"):
+                        job.logo_hypotheses = mapping["hypotheses"]
+                        job.logo_occurrences = mapping["occurrences"]
+                        job.logo_long_rows = {
+                            int(r) for r in
+                            mapping.get("sequence_long_rows") or ()}
+                        for row in job.logo_long_rows:
+                            if (0 <= row < len(job.long)
+                                    and row not in (
+                                        getattr(job, "long_user", None)
+                                        or ())):
+                                job.long[row] = True
+                except Exception:  # noqa: BLE001 - 補正自体は止めない
+                    LOGO_LOG.exception(
+                        "logo remap before snap failed: job=%s",
+                        getattr(job, "title", ""))
         self._snap_job = job
         self._snap_e = e
         # 判定用の周期・先頭スキップも開始時点で固定する。
