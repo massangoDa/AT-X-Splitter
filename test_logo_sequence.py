@@ -20,6 +20,7 @@ def load_mapper():
         "logo_junction_times", "_logo_lead_prior", "_logo_match_score",
         "_logo_sequence_pairs", "map_logo_occurrences", "_median",
         "boundary_is_locked", "boundary_is_excluded",
+        "sanitize_middle_end",
     }
     nodes = []
     for node in tree.body:
@@ -40,6 +41,18 @@ def load_mapper():
     code = compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec")
     exec(code, namespace)
     return namespace["map_logo_occurrences"]
+
+
+def load_sanitize():
+    src = Path(__file__).with_name("atx.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    nodes = [node for node in tree.body
+             if isinstance(node, ast.FunctionDef)
+             and node.name == "sanitize_middle_end"]
+    namespace = {}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec"),
+         namespace)
+    return namespace["sanitize_middle_end"]
 
 
 def make_job(n, duration, period, head=2.0):
@@ -117,6 +130,34 @@ class SequenceLayoutTest(unittest.TestCase):
         job = make_job(12, 10788.977, 900.0)
         result = mapper(job, segments(NEET_ENDS))
         self.assertLess(result["matched_count"], 12)
+
+    def test_sasaki_without_expected(self):
+        # Re-correction after expected was cleared: end centers must
+        # still be derived (from current lengths).
+        mapper = load_mapper()
+        job = make_job(12, 21589.533, 1800.0)
+        job.expected = {}
+        result = mapper(job, segments(SASAKI_ENDS))
+        ends = {key[0]: hyp["position"]
+                for key, hyp in result["hypotheses"].items()
+                if key[1] == 4}
+        self.assertEqual(sorted(ends), list(range(12)))
+
+    def test_sanitize_middle_end(self):
+        sanitize = load_sanitize()
+        # 39min middle episode is impossible: fall back to prediction.
+        self.assertEqual(
+            sanitize(4, 11, 6662.0, 6662.0 + 2339.0, 6662.0 + 1440.0,
+                     1440.0),
+            6662.0 + 1440.0)
+        # Normal length passes through; first/last are exempt.
+        self.assertEqual(
+            sanitize(4, 11, 6662.0, 6662.0 + 1438.0, 6662.0 + 1440.0,
+                     1440.0),
+            6662.0 + 1438.0)
+        self.assertEqual(
+            sanitize(0, 11, 2.0, 2.0 + 2925.0, 2.0 + 2880.0, 1440.0),
+            2.0 + 2925.0)
 
     def test_regular_layout_unchanged(self):
         mapper = load_mapper()

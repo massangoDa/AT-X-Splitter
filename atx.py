@@ -2371,6 +2371,21 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
                 continue
             if length > 0.0:
                 lengths.append(length)
+        if not lengths:
+            # 予測が消去済みの再補正では現在値の長さから推定する。
+            # ロゴ間隔を大きく超える値は境界ミスとして除く。
+            for junction in junctions:
+                row = junction["row"]
+                if row < len(long_flags) and long_flags[row]:
+                    continue
+                try:
+                    length = (float(vals.get((row, COL_END), 0.0))
+                              - float(vals.get((row, COL_START), 0.0)))
+                except (TypeError, ValueError):
+                    continue
+                if 300.0 < length and (
+                        not median_gap or length < 1.4 * median_gap):
+                    lengths.append(length)
         episode_len = _median(lengths) if lengths else None
         if episode_len:
             starts = {}
@@ -5057,6 +5072,27 @@ class ThumbnailLogoProbeThread(QThread):
         self.result.emit(self.row, segs)
 
 
+def sanitize_middle_end(row, last_row, start, end, exp, episode_len):
+    """中段話の終了境界がアニメとしてあり得ない長さなら予測位置へ戻す。
+
+    中段話は長尺にも短尺にもならない。検出結果が本編の長さの
+    0.55倍未満か1.45倍超なら境界ミスなので、探索中心（ロゴ列から
+    導いた終了推定など）が妥当な範囲にある場合だけそちらを採用する。
+    先頭話と最終話は長尺があり得るため対象外。
+    """
+    if end is None or start is None or not episode_len:
+        return end
+    if row <= 0 or row >= last_row:
+        return end
+    length = float(end) - float(start)
+    if 0.55 * episode_len <= length <= 1.45 * episode_len:
+        return end
+    exp_length = float(exp) - float(start)
+    if 0.55 * episode_len <= exp_length <= 1.45 * episode_len:
+        return float(exp)
+    return end
+
+
 class Snapper(QThread):
     """境界候補の検出・収集をバックグラウンドで行うスレッド。"""
 
@@ -6806,6 +6842,17 @@ class Snapper(QThread):
                     source = self._find_source or "custom"
                     reason = self._find_reason or (
                         "adopted" if best is not None else "no_candidate")
+                    if col == COL_END and best is not None:
+                        sane = sanitize_middle_end(
+                            row, self._last_row, prev_end, best, exp,
+                            self.episode_len)
+                        if sane != best:
+                            LOGO_LOG.info(
+                                "middle end sanitized: row=%d %.2f -> %.2f",
+                                row, best, sane)
+                            best = sane
+                            source = "sanity"
+                            reason = "middle_end_length"
                 # 指定範囲スキャンでは、検出位置が範囲外へ漏れないようにする。
                 best = self._clamp_result(best)
                 # 採用・不採用の理由を、検出結果とは独立に記録する。
@@ -14404,7 +14451,7 @@ class Win(QMainWindow):
             else:
                 self._handle_snap_failure(None, "対象の境界がありません")
             return
-        snapper_kwargs = {}
+        snapper_kwargs = {"episode_len": float(e or 0.0)}
         if prev_end is not None:
             snapper_kwargs["prev_end"] = prev_end
         if manual:
