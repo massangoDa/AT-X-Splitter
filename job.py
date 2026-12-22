@@ -183,6 +183,10 @@ class Job:
         default_factory=list, repr=False, compare=False)
     logo_hypotheses: dict = field(
         default_factory=dict, repr=False, compare=False)
+    # ロゴ間隔から長尺と判定できた行（先頭・最終話のみ）。
+    # 補正後の長さ実測でフラグを消さないための根拠として保持する。
+    logo_long_rows: set = field(
+        default_factory=set, repr=False, compare=False)
     # 開始サムネイルとAT-Xロゴの整合性判定（表示・診断用）。
     # 判定だけで境界位置を変更しない。
     thumbnail_checks: dict = field(

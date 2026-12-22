@@ -5090,7 +5090,9 @@ def sanitize_middle_end(row, last_row, start, end, exp, episode_len):
     exp_length = float(exp) - float(start)
     if 0.55 * episode_len <= exp_length <= 1.45 * episode_len:
         return float(exp)
-    return end
+    # 探索中心まで外れている場合は「開始＋本編の長さ」を候補として
+    # 採用する。あり得ない長さのまま残すより、後で候補から直せる。
+    return float(start) + float(episode_len)
 
 
 class Snapper(QThread):
@@ -6260,6 +6262,30 @@ class Snapper(QThread):
         if chosen is not None:
             item = BoundaryCandidate(
                 pos=min(max(float(chosen), 0.0), self.dur), chosen=True)
+            for m in out:
+                if m.merge(item):
+                    break
+            else:
+                out.append(item)
+        # 境界を読み取れなかった場合の修正候補として、ロゴ列から導いた
+        # 推定位置と「開始＋本編の長さ」も候補に自動で追加する。
+        # 長さが明らかに合わない話でも、候補へ吸着して直せるようにする。
+        extra_positions = []
+        logo_pos = self.logo_expected.get(
+            (self._current_row, self._current_col))
+        if logo_pos is not None:
+            extra_positions.append(float(logo_pos))
+        if (self._current_col == COL_END and self.episode_len > 0.0
+                and self._current_existing is not None):
+            start_pos = self.logo_expected.get(
+                (self._current_row, COL_START))
+            if start_pos is not None:
+                extra_positions.append(
+                    float(start_pos) + self.episode_len)
+        for pos in extra_positions:
+            if not (0.0 <= pos <= self.dur):
+                continue
+            item = BoundaryCandidate(pos=pos, duration=True)
             for m in out:
                 if m.merge(item):
                     break
@@ -14500,6 +14526,22 @@ class Win(QMainWindow):
                 continue
             pos = min(max(float(pos), 0.0), float(job.D))
             logo_expected[key] = pos
+        # 保存済みのロゴ仮説からも長尺を復元する（全体走査をやり直さない
+        # 再補正でも、終了推定が本編の1.5倍を超える先頭・最終話は長尺）。
+        if e and e > 0.0:
+            for (row, col), pos in logo_expected.items():
+                if col != COL_END or not auto_long_allowed(row, job.N):
+                    continue
+                start_pos = logo_expected.get((row, COL_START))
+                if start_pos is None:
+                    start_pos = job.vals.get((row, COL_START))
+                if start_pos is None:
+                    continue
+                if pos - float(start_pos) > 1.5 * e:
+                    job.logo_long_rows.add(row)
+                    if row < len(job.long) and row not in (
+                            getattr(job, "long_user", None) or ()):
+                        job.long[row] = True
         if logo_expected:
             snapper_kwargs["logo_expected"] = logo_expected
             LOGO_LOG.info(
@@ -14838,6 +14880,8 @@ class Win(QMainWindow):
             # ロゴ間隔から長尺と判定できた先頭・最終話は、補正を
             # 中止して手でチェックし直さなくて済むよう自動で立てる。
             # ユーザーが明示的に切り替えた行は尊重する。
+            job.logo_long_rows = {
+                int(r) for r in mapping.get("sequence_long_rows") or ()}
             for row in mapping.get("sequence_long_rows") or ():
                 row = int(row)
                 if not (0 <= row < len(job.long)):
@@ -15498,6 +15542,10 @@ class Win(QMainWindow):
                                  - job.vals.get((r, self.C_S), 0)) > e * 1.5
                 if r in manual_middle:
                     flag = bool(job.long[r])
+                elif r in (getattr(job, "logo_long_rows", None) or ()):
+                    # ロゴ間隔で長尺と分かっている話は、終了境界の
+                    # 実測が短く出てもフラグを消さない。
+                    flag = True
                 elif measured_long and auto_long_allowed(r, job.N):
                     flag = True
                 else:
