@@ -2338,7 +2338,22 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
             # 対応は記録するが、候補・検索中心には使わない。
             pass
 
+    sequence_long_rows = []
     if sequence_adopted:
+        # ロゴ間隔が中央値の1.6倍以上ある先頭・最終話は長尺と判定
+        # できる（初回1時間SPなど）。外部データベースに頼らず、実測
+        # したロゴ列そのものが根拠になる。中段話は対象にしない。
+        gaps = [float(strong[i].end) - float(strong[i - 1].end)
+                for i in range(1, m)]
+        median_gap = _median(gaps) if gaps else None
+        if median_gap:
+            offset = n - m
+            if gaps and gaps[0] >= 1.6 * median_gap and offset == 0:
+                sequence_long_rows.append(junctions[0]["row"])
+            duration = float(getattr(job, "D", 0.0) or 0.0)
+            tail = duration - (float(strong[-1].end) + lead)
+            if duration > 0.0 and tail >= 1.6 * median_gap:
+                sequence_long_rows.append(junctions[-1]["row"])
         # 開始だけロゴ列に合わせても、終了の探索中心が均一周期の
         # 予測のままだと終了境界が大きくずれ、順序制約で開始まで
         # 引きずられる。ロゴ列から得た開始位置に本編の長さ（長尺は
@@ -2368,8 +2383,9 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
             for junction in junctions:
                 row = junction["row"]
                 start = starts.get(row, junction["expected"])
-                factor = (2.0 if row < len(long_flags)
-                          and long_flags[row] else 1.0)
+                factor = (2.0 if row in sequence_long_rows
+                          or (row < len(long_flags) and long_flags[row])
+                          else 1.0)
                 end_est = start + episode_len * factor
                 next_start = starts.get(row + 1)
                 if next_start is not None:
@@ -2449,6 +2465,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         "extra_count": sum(1 for o in occurrence_records
                            if o["status"] == "extra"),
         "weak_count": len(weak),
+        "sequence_long_rows": sequence_long_rows,
     }
 
 
@@ -14771,6 +14788,27 @@ class Win(QMainWindow):
             # Jobへ保存し、表示・ログ・Snapperの検索中心に使う。
             job.logo_occurrences = occurrences
             job.logo_hypotheses = hypotheses
+            # ロゴ間隔から長尺と判定できた先頭・最終話は、補正を
+            # 中止して手でチェックし直さなくて済むよう自動で立てる。
+            # ユーザーが明示的に切り替えた行は尊重する。
+            for row in mapping.get("sequence_long_rows") or ():
+                row = int(row)
+                if not (0 <= row < len(job.long)):
+                    continue
+                if row in (getattr(job, "long_user", None) or ()):
+                    continue
+                if not job.long[row]:
+                    job.long[row] = True
+                    LOGO_LOG.info(
+                        "logo sequence long episode: job=%s row=%d",
+                        getattr(job, "title", ""), row)
+                    if job is self.current_job and row < len(
+                            getattr(self, "long_cells", ()) or ()):
+                        cb = self.long_cells[row].findChild(AmberCheck)
+                        if cb:
+                            cb.blockSignals(True)
+                            cb.setChecked(True)
+                            cb.blockSignals(False)
             segments = len(occurrences)
             for occ in occurrences:
                 key = occ.get("key")

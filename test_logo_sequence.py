@@ -74,8 +74,10 @@ class SequenceLayoutTest(unittest.TestCase):
     def test_sasaki_first_episode_long(self):
         mapper = load_mapper()
         job = make_job(12, 21589.533, 1800.0)
-        job.long[0] = True
         result = mapper(job, segments(SASAKI_ENDS))
+        # First gap is ~2x the median: long first episode is detected
+        # from the logo sequence itself, no manual check needed.
+        self.assertEqual(result["sequence_long_rows"], [0])
         self.assertEqual(result["matched_count"], 12)
         self.assertEqual(result["extra_count"], 0)
         self.assertEqual(result["missing_keys"], [])
