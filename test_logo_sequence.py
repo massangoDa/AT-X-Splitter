@@ -53,6 +53,7 @@ def make_job(n, duration, period, head=2.0):
     return SimpleNamespace(
         title="test", N=n, D=duration, vals=vals, expected=expected,
         manual=set(), locked=set(), excluded=set(),
+        long=[False] * n,
         episode_label=lambda row: f"E{row + 1:02d}")
 
 
@@ -73,6 +74,7 @@ class SequenceLayoutTest(unittest.TestCase):
     def test_sasaki_first_episode_long(self):
         mapper = load_mapper()
         job = make_job(12, 21589.533, 1800.0)
+        job.long[0] = True
         result = mapper(job, segments(SASAKI_ENDS))
         self.assertEqual(result["matched_count"], 12)
         self.assertEqual(result["extra_count"], 0)
@@ -83,6 +85,15 @@ class SequenceLayoutTest(unittest.TestCase):
         # E02 starts after the long first episode, not at 30min.
         self.assertAlmostEqual(starts[1], 3303.1, delta=3.0)
         self.assertAlmostEqual(starts[11], 19803.1, delta=3.0)
+        ends = {key[0]: hyp["position"]
+                for key, hyp in result["hypotheses"].items()
+                if key[1] == 4}
+        # End search centers follow the logo starts, not the uniform
+        # 30-minute prediction (E01 long = double length).
+        self.assertEqual(sorted(ends), list(range(12)))
+        self.assertAlmostEqual(ends[0], 2882.0, delta=5.0)
+        self.assertAlmostEqual(ends[1], 4743.1, delta=5.0)
+        self.assertAlmostEqual(ends[11], 21243.1, delta=5.0)
 
     def test_neet_thirteen_units_no_first_logo(self):
         mapper = load_mapper()

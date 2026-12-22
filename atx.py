@@ -2220,6 +2220,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
     # DPがロゴを取りこぼしているのに、ロゴ列の順序・間隔・末尾が
     # 話の並びとして整合する場合は、そちらを採用する（初回長尺など
     # 予測周期から大きく外れる構成への対応）。
+    sequence_adopted = False
     if scan_range is None and len(pairs) < m:
         sequence = _logo_sequence_pairs(job, strong, junctions, lead)
         if sequence is not None:
@@ -2227,6 +2228,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
                 "logo sequence layout adopted: job=%s logos=%d episodes=%d",
                 getattr(job, "title", ""), m, n)
             pairs = sequence
+            sequence_adopted = True
 
     vals = getattr(job, "vals", None) or {}
     expected = getattr(job, "expected", None) or {}
@@ -2335,6 +2337,53 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         elif status in ("first", "protected"):
             # 対応は記録するが、候補・検索中心には使わない。
             pass
+
+    if sequence_adopted:
+        # 開始だけロゴ列に合わせても、終了の探索中心が均一周期の
+        # 予測のままだと終了境界が大きくずれ、順序制約で開始まで
+        # 引きずられる。ロゴ列から得た開始位置に本編の長さ（長尺は
+        # 2倍）を足した位置を、終了境界の探索中心として渡す。
+        long_flags = getattr(job, "long", None) or ()
+        lengths = []
+        for junction in junctions:
+            row = junction["row"]
+            if row < len(long_flags) and long_flags[row]:
+                continue
+            try:
+                length = (float(expected.get((row, COL_END), 0.0))
+                          - float(expected.get((row, COL_START), 0.0)))
+            except (TypeError, ValueError):
+                continue
+            if length > 0.0:
+                lengths.append(length)
+        episode_len = _median(lengths) if lengths else None
+        if episode_len:
+            starts = {}
+            seg_by_row = {}
+            for i, j, _score in pairs:
+                row = junctions[j]["row"]
+                starts[row] = float(strong[i].end) + lead
+                seg_by_row[row] = strong[i]
+            manual_keys = getattr(job, "manual", None) or ()
+            for junction in junctions:
+                row = junction["row"]
+                start = starts.get(row, junction["expected"])
+                factor = (2.0 if row < len(long_flags)
+                          and long_flags[row] else 1.0)
+                end_est = start + episode_len * factor
+                next_start = starts.get(row + 1)
+                if next_start is not None:
+                    end_est = min(end_est, next_start - 30.0)
+                duration = float(getattr(job, "D", 0.0) or 0.0)
+                if duration > 0.0:
+                    end_est = min(end_est, duration)
+                key = (row, COL_END)
+                if (key in hypotheses or key in manual_keys
+                        or boundary_is_locked(job, row, COL_END)
+                        or boundary_is_excluded(job, row, COL_END)):
+                    continue
+                seg = seg_by_row.get(row) or strong[0]
+                add_hypothesis(key, end_est, seg, "sequence_end", junction)
 
     # 強いが対応しなかった出現（余分なロゴ）。
     for i, seg in enumerate(strong):
