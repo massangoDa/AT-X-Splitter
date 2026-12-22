@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
                                QStyle, QStyledItemDelegate, QStyleOptionButton, QStyleOptionViewItem,
                                QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
 
-VERSION = "v7.1"
+VERSION = "v7.2"
 # ロゴ検出の自動実行や、ロゴ候補が境界評価へどう寄与したかを追跡する
 # ためのロガー。ハンドラは main() で環境変数 ATX_LOG_LEVEL がある場合だけ
 # 設定する（通常起動の標準出力は変えない）。
@@ -16175,7 +16175,7 @@ class Win(QMainWindow):
         lay.addWidget(desc)
 
         # 著作権
-        copyright = QLabel("© 2024 Claude Code")
+        copyright = QLabel("© 2026 massango")
         copyright.setAlignment(Qt.AlignCenter)
         copyright.setAccessibleName("著作権情報")
         lay.addWidget(copyright, stretch=1)
