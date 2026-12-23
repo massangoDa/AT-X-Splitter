@@ -37,6 +37,7 @@ from boundary_candidates import (
     merge_candidate_lists,
 )
 from boundary_logic import boundary_is_locked
+import theme
 from theme import (
     THEMES,
     apply_theme_palette,
