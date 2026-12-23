@@ -1172,6 +1172,172 @@ def replay_events(path: Optional[Path] = None) -> dict[str, Any]:
     }
 
 
+
+def latest_event_detail(
+        path: Optional[Path] = None,
+) -> Optional[dict[str, Any]]:
+    """自動スナップショットを持つ最新finalイベントの境界別詳細。"""
+    finals = _load_final_events(path)
+    event = next(
+        (item for item in reversed(finals)
+         if isinstance(item.get("auto"), Mapping)),
+        finals[-1] if finals else None,
+    )
+    if event is None:
+        return None
+    auto = event.get("auto") if isinstance(event.get("auto"), Mapping) else {}
+    decisions = {}
+    for decision in auto.get("decisions") or ():
+        if isinstance(decision, Mapping):
+            decisions[(decision.get("row"), decision.get("col"))] = decision
+
+    rows = []
+    for detail in event.get("episodes_detail") or ():
+        if not isinstance(detail, Mapping):
+            continue
+        row = _int_or_none(detail.get("row"))
+        auto_start = _float_or_none(detail.get("auto_start"))
+        auto_end = _float_or_none(detail.get("auto_end"))
+        rows.append({
+            "row": row,
+            "label": detail.get("label"),
+            "long": bool(detail.get("long")),
+            "start": detail.get("start"),
+            "end": detail.get("end"),
+            "auto_start": detail.get("auto_start"),
+            "auto_end": detail.get("auto_end"),
+            "delta_start": detail.get("delta_start"),
+            "delta_end": detail.get("delta_end"),
+            "length": detail.get("length"),
+            "auto_length": (
+                _rounded(auto_end - auto_start)
+                if auto_start is not None and auto_end is not None else None),
+            "s_manual": bool(detail.get("s_manual")),
+            "e_manual": bool(detail.get("e_manual")),
+        })
+
+    boundary_details = []
+    for (row, col), decision in sorted(
+            decisions.items(),
+            key=lambda item: (item[0][0] is None, item[0][0], item[0][1])):
+        detail = next(
+            (item for item in event.get("episodes_detail") or ()
+             if isinstance(item, Mapping) and item.get("row") == row),
+            {},
+        )
+        final_pos = _float_or_none(
+            detail.get("start" if col == COL_START else "end"))
+        candidates = []
+        for candidate in decision.get("candidates") or ():
+            if not isinstance(candidate, Mapping):
+                continue
+            pos = _float_or_none(candidate.get("pos"))
+            if pos is None:
+                continue
+            item = dict(candidate)
+            item["delta_final"] = (
+                _rounded(final_pos - pos) if final_pos is not None else None)
+            candidates.append(item)
+        candidates.sort(
+            key=lambda item: float(
+                item.get("score", item.get("evidence", 0.0)) or 0.0),
+            reverse=True,
+        )
+        oracle = None
+        if final_pos is not None and candidates:
+            oracle = min(
+                candidates,
+                key=lambda item: abs(float(item["pos"]) - final_pos))
+        boundary_details.append({
+            "row": row,
+            "col": col,
+            "kind": "start" if col == COL_START else "end",
+            "final": _rounded(final_pos),
+            "exp": decision.get("exp"),
+            "existing": decision.get("existing"),
+            "chosen": decision.get("chosen"),
+            "source": decision.get("source"),
+            "reason": decision.get("reason"),
+            "logo_expected": decision.get("logo_expected"),
+            "logo_delta": decision.get("logo_delta"),
+            "top_candidates": candidates[:5],
+            "oracle_candidate": oracle,
+        })
+
+    return {
+        "title": event.get("title"),
+        "episodes": event.get("episodes"),
+        "duration": event.get("duration"),
+        "head": event.get("head"),
+        "tail": event.get("tail"),
+        "gate": event.get("gate"),
+        "logo_stats": event.get("logo_stats"),
+        "correction": event.get("correction"),
+        "auto_scope": auto.get("scope_kind"),
+        "auto_cancelled": auto.get("cancelled"),
+        "rows": rows,
+        "boundaries": boundary_details,
+    }
+
+
+def _print_latest_detail(detail: Mapping[str, Any]) -> None:
+    print("最新イベント詳細:")
+    print(
+        f"  {detail.get('title')} / {detail.get('episodes')}話 / "
+        f"gate={detail.get('gate')} / auto_scope={detail.get('auto_scope')} "
+        f"cancelled={detail.get('auto_cancelled')}")
+    for row in detail.get("rows") or ():
+        print(
+            f"  {row.get('label')}: 長さ 自動={row.get('auto_length')} "
+            f"最終={row.get('length')} / "
+            f"開始差分={row.get('delta_start')} "
+            f"終了差分={row.get('delta_end')} / "
+            f"手動 開始={row.get('s_manual')} 終了={row.get('e_manual')} "
+            f"長尺={row.get('long')}")
+    for boundary in detail.get("boundaries") or ():
+        delta_key = (
+            "delta_start" if boundary.get("kind") == "start" else "delta_end")
+        row_detail = next(
+            (row for row in detail.get("rows") or ()
+             if row.get("row") == boundary.get("row")), {})
+        delta = _float_or_none(row_detail.get(delta_key))
+        if boundary.get("kind") == "start" and (
+                delta is None or abs(delta) <= 1.0):
+            continue
+        print(
+            f"  E{int(boundary['row']) + 1:02d} {boundary['kind']}: "
+            f"exp={boundary.get('exp')} existing={boundary.get('existing')} "
+            f"chosen={boundary.get('chosen')} final={boundary.get('final')} "
+            f"source={boundary.get('source')} reason={boundary.get('reason')} "
+            f"logo_expected={boundary.get('logo_expected')}")
+        for candidate in boundary.get("top_candidates") or ():
+            flags = "".join(
+                label for label, enabled in (
+                    (" chosen", candidate.get("chosen")),
+                    (" existing", candidate.get("existing")),
+                    (" duration", candidate.get("duration")),
+                    (" manual", candidate.get("manual")),
+                ) if enabled)
+            print(
+                f"    cand pos={candidate.get('pos')} "
+                f"delta_final={candidate.get('delta_final')} "
+                f"score={candidate.get('score')} "
+                f"evidence={candidate.get('evidence')} "
+                f"black={candidate.get('black')} "
+                f"silence={candidate.get('silence')} "
+                f"audio={candidate.get('audio')} "
+                f"scene={candidate.get('scene')} "
+                f"logo={candidate.get('logo')}{flags} "
+                f"reason={candidate.get('reason')}")
+        oracle = boundary.get("oracle_candidate")
+        if oracle:
+            print(
+                f"    oracle pos={oracle.get('pos')} "
+                f"delta_final={oracle.get('delta_final')} "
+                f"score={oracle.get('score')} "
+                f"evidence={oracle.get('evidence')}")
+
+
 def _format_stats(name: str, stats: Mapping[str, Any]) -> str:
     if not stats.get("count"):
         return f"{name}: データなし"
@@ -1191,14 +1357,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="イベントJSONLのパス")
     parser.add_argument("--replay", action="store_true",
                         help="記録済み候補と最終境界の再生評価も表示")
+    parser.add_argument("--latest", action="store_true",
+                        help="自動記録を持つ最新finalイベントの境界別詳細を表示")
     args = parser.parse_args(argv)
 
     summary = summarize_events(args.logpath)
     replay = replay_events(args.logpath) if args.replay else None
+    latest = latest_event_detail(args.logpath) if args.latest else None
     if args.json:
         output = dict(summary)
         if replay is not None:
             output["replay"] = replay
+        if latest is not None:
+            output["latest"] = latest
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
 
@@ -1266,6 +1437,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "  最終結果の中段長尺: "
             f"{replay['middle_long_final']} / "
             f"開始>=終了: {replay['impossible_final']}")
+    if latest is not None:
+        _print_latest_detail(latest)
     if summary["malformed_lines"] or summary["malformed_final_events"]:
         print(f"壊れた行: {summary['malformed_lines']}件 / "
               f"壊れたfinalイベント: "

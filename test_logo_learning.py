@@ -198,6 +198,12 @@ class LogoLearningTests(unittest.TestCase):
             self.assertEqual(replay["chosen_is_best_score"], 1)
             self.assertEqual(
                 replay["oracle_better_than_chosen_over_1"], 1)
+            latest = logo_learning.latest_event_detail(path)
+            self.assertEqual(latest["rows"][1]["delta_start"], 2.0)
+            self.assertEqual(latest["rows"][1]["auto_length"], 1438.0)
+            self.assertEqual(latest["boundaries"][0]["kind"], "start")
+            self.assertEqual(
+                latest["boundaries"][0]["oracle_candidate"]["pos"], 1802.0)
 
     def test_gate_window_detections_produce_lead_and_e01(self):
         job = FakeJob([2.0, 1802.0], duration=3602.0)
