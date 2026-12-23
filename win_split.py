@@ -528,6 +528,7 @@ class WinSplitMixin:
         job.long_user = set()
         job.anomaly_report = None
         job.reverify_plan = None
+        job.auto_snapshot = None
         job.completed_count = 0
         job.progress = 0
         job.job_rows = []

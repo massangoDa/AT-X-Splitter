@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 
@@ -38,6 +39,10 @@ class FakeJob:
         self.logo_long_rows = set()
         self.logo_occurrences = []
         self.logo_scan_info = {}
+        self.snap_candidates = {}
+        self.snap_report = []
+        self.auto_snapshot = None
+        self.anomaly_report = None
 
     def episode_label(self, row):
         return f"E{row + 1:02d}"
@@ -112,6 +117,137 @@ class LogoLearningTests(unittest.TestCase):
         encoded = json.dumps(event, ensure_ascii=False)
         self.assertNotIn("/private/secret", encoded)
         self.assertNotIn("cache_path", encoded)
+
+
+    def test_auto_snapshot_diff_candidates_and_replay(self):
+        job = regular_job()
+        job.snap_candidates = {
+            (1, job.C_S): [
+                SimpleNamespace(
+                    pos=1800.0, black=1.0, silence=1.0, audio=0.0,
+                    scene=0.0, logo=1.0, thumb=0.0, evidence=104.0,
+                    existing=False, manual=False, duration=False,
+                    chosen=True),
+                SimpleNamespace(
+                    pos=1802.0, black=0.0, silence=0.0, audio=0.0,
+                    scene=0.0, logo=0.0, thumb=0.0, evidence=0.0,
+                    existing=True, manual=False, duration=False,
+                    chosen=False),
+            ],
+        }
+        job.snap_report = [
+            SimpleNamespace(
+                row=1, col=job.C_S, exp=1802.0, existing=1802.0,
+                prev_end=1440.0, chosen=1800.0, source="snapper",
+                reason="test", manual=False, locked=False,
+                excluded=False, logo_expected=1802.0, logo_delta=0.0,
+                candidates=[
+                    SimpleNamespace(
+                        pos=1800.0, black=1.0, silence=1.0, audio=0.0,
+                        scene=0.0, logo=1.0, evidence=104.0, score=90.0,
+                        existing=False, manual=False, duration=False,
+                        chosen=True, reason=""),
+                    SimpleNamespace(
+                        pos=1802.0, black=0.0, silence=0.0, audio=0.0,
+                        scene=0.0, logo=0.0, evidence=0.0, score=40.0,
+                        existing=True, manual=False, duration=False,
+                        chosen=False, reason=""),
+                ]),
+        ]
+        job.auto_snapshot = logo_learning.make_auto_snapshot(
+            job, scope_kind="full", hit=24)
+
+        # 自動結果から開始を2秒、終了を3秒手直しした最終状態。
+        job.vals[(1, job.C_S)] += 2.0
+        job.vals[(1, job.C_E)] -= 3.0
+        job.manual.add((1, job.C_S))
+        job.manual.add((1, job.C_E))
+        event = logo_learning.build_final_event(
+            logo_learning.make_split_snapshot(job))
+
+        detail = event["episodes_detail"][1]
+        self.assertEqual(detail["auto_start"], 1802.0)
+        self.assertEqual(detail["delta_start"], 2.0)
+        self.assertEqual(detail["manual_delta_start"], 2.0)
+        self.assertEqual(detail["delta_end"], -3.0)
+        self.assertEqual(event["correction"]["boundaries"], 24)
+        self.assertEqual(event["correction"]["changed_over_1"], 2)
+        self.assertEqual(event["correction"]["max_abs"], 3.0)
+        self.assertEqual(
+            event["auto"]["candidates"][0]["items"][0]["pos"], 1800.0)
+        self.assertTrue(
+            event["auto"]["decisions"][0]["candidates"][0]["chosen"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            self.assertTrue(logo_learning.append_final_event(event, path))
+            summary = logo_learning.summarize_events(path)
+            self.assertEqual(summary["auto_events"], 1)
+            self.assertEqual(summary["correction_boundaries"], 24)
+            self.assertEqual(summary["correction_changed_over_1"], 2)
+            self.assertEqual(summary["correction_max_abs"], 3.0)
+
+            replay = logo_learning.replay_events(path)
+            self.assertEqual(replay["decision_boundaries"], 1)
+            self.assertEqual(
+                replay["chosen_candidate_error"]["mean"], 4.0)
+            self.assertEqual(
+                replay["best_score_candidate_error"]["mean"], 4.0)
+            self.assertEqual(
+                replay["oracle_candidate_error"]["mean"], 2.0)
+            self.assertEqual(replay["chosen_is_best_score"], 1)
+            self.assertEqual(
+                replay["oracle_better_than_chosen_over_1"], 1)
+
+    def test_gate_window_detections_produce_lead_and_e01(self):
+        job = FakeJob([2.0, 1802.0], duration=3602.0)
+        job.logo_scan_info = {
+            "state": "done",
+            "mode": "gate-window",
+            "gate_mode": "skip",
+            "segments": 2,
+            "gate": {
+                "decision": "skip",
+                "reasons": ["regular_layout"],
+                "gate_seconds": 10.0,
+                "mode": "skip",
+            },
+            "detections": [
+                {
+                    "row": 0, "col": job.C_S, "start": -3.5,
+                    "end": 0.0, "similarity": 0.95,
+                    "confidence": 1.0, "frames": 4,
+                    "cache_path": "/private/secret/cache.json",
+                },
+                {
+                    "row": 1, "col": job.C_S, "start": 1796.5,
+                    "end": 1800.0, "similarity": 0.95,
+                    "confidence": 1.0, "frames": 4,
+                },
+            ],
+        }
+        event = logo_learning.build_final_event(job)
+        self.assertTrue(event["logo_stats"]["e01_logo"])
+        self.assertEqual(event["lead_stats"]["median"], 2.0)
+        self.assertEqual(
+            [item["status"] for item in event["logo_occurrences"]],
+            ["gate_window", "gate_window"])
+        self.assertNotIn(
+            "/private/secret", json.dumps(event, ensure_ascii=False))
+
+    def test_merge_auto_snapshot_replaces_partial_keys(self):
+        job = regular_job()
+        existing = logo_learning.make_auto_snapshot(job)
+        job.vals[(2, job.C_S)] += 5.0
+        partial = logo_learning.make_auto_snapshot(
+            job, scope_kind="tail", start_row=2,
+            keys=[(2, job.C_S)])
+        merged = logo_learning.merge_auto_snapshot(existing, partial)
+        bounds = {(item["row"], item["col"]): item["pos"]
+                  for item in merged["boundaries"]}
+        self.assertEqual(bounds[(2, job.C_S)], 3607.0)
+        self.assertEqual(bounds[(1, job.C_S)], 1802.0)
+        self.assertEqual(len(merged["scope_history"]), 2)
 
     def test_long_first_and_variable_period(self):
         starts = [2.0, 3302.0, 4982.0, 6662.0, 8342.0]

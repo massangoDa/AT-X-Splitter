@@ -95,6 +95,9 @@ class Job:
         reverify_plan: 手動の局所再検証（Phase 2）で作成した適用前の候補
                 （atx.ReverifyPlan）。ユーザーが適用するまで vals / long には
                 反映しない。キャンセル・破棄時はNoneへ戻す
+        auto_snapshot: 自動補正直後の境界・候補・ロゴ情報の学習用
+                スナップショット。最終境界との差分を測るためだけに保持し、
+                境界判定には使わない
         status: 現在の処理状態
         last_jobs: 最後の分割結果（Workerから受け渡し用）
         clean: 全話の分割が失敗なく完了したか（一括片付けの可否判定用）
@@ -209,6 +212,8 @@ class Job:
     # 保持するため、別Jobへ切り替えても取り違えない。
     reverify_plan: Optional[object] = field(
         default=None, repr=False, compare=False)
+    auto_snapshot: Optional[dict] = field(
+        default=None, repr=False, compare=False)
     completed_count: int = field(default=0, repr=False, compare=False)
     progress: int = field(default=0, repr=False, compare=False)
     job_rows: list[int] = field(default_factory=list, repr=False, compare=False)
@@ -266,6 +271,7 @@ class Job:
         self.long_user = set()
         self.anomaly_report = None
         self.reverify_plan = None
+        self.auto_snapshot = None
         self.completed_count = 0
         self.progress = 0
         self.job_rows = []

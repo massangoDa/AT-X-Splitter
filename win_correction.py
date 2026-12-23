@@ -1815,6 +1815,34 @@ class WinCorrectionMixin:
                             if k[0] < start_row}
         job.completed_count = 0
         job.progress = 100
+        # 学習用に自動補正直後の境界・候補・ロゴ情報を固定する。
+        # 最終境界との差分を測るためだけで、判定には使わない。
+        # 記録失敗で補正結果やUI更新を止めない。
+        try:
+            import logo_learning
+            auto_keys = None
+            if scope_kind == "range":
+                auto_keys = sorted(range_keys)
+            elif start_row is not None:
+                auto_keys = sorted(
+                    key for key in job.vals if key[0] >= start_row)
+            auto_snapshot = logo_learning.make_auto_snapshot(
+                job,
+                scope_kind=scope_kind,
+                start_row=start_row,
+                cancelled=cancelled,
+                hit=hit,
+                keys=auto_keys,
+            )
+            if scope_kind == "full" and not cancelled:
+                job.auto_snapshot = auto_snapshot
+            else:
+                job.auto_snapshot = logo_learning.merge_auto_snapshot(
+                    getattr(job, "auto_snapshot", None), auto_snapshot)
+        except Exception:  # noqa: BLE001
+            LOGO_LOG.exception(
+                "failed to capture auto learning snapshot: job=%s",
+                getattr(job, "title", ""))
 
         if on_screen:
             self.hide_pending()
