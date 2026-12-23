@@ -1,7 +1,7 @@
 """qcol / apply_theme_palette / thumbnail paint guard tests.
 
-atx.py is a PySide6 app; importing it needs Qt. Extract the relevant
-functions by AST and run them against fakes instead.
+theme.py / ui_widgets.py are PySide6 modules; importing them needs Qt.
+Extract the relevant functions by AST and run them against fakes instead.
 """
 
 import ast
@@ -10,8 +10,11 @@ from pathlib import Path
 
 
 def load_functions():
-    src = Path(__file__).with_name("atx.py").read_text(encoding="utf-8")
+    src = Path(__file__).with_name("theme.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
+    widget_src = Path(__file__).with_name("ui_widgets.py").read_text(
+        encoding="utf-8")
+    widget_tree = ast.parse(widget_src)
     wanted = {"qcol", "apply_theme_palette"}
     nodes = [n for n in tree.body
              if isinstance(n, ast.FunctionDef) and n.name in wanted]
@@ -38,9 +41,9 @@ def load_functions():
         "DEFAULT_THEME": "a",
         "_ACTIVE_THEME": ["a"],
     }
-    code = compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec")
+    code = compile(ast.Module(body=nodes, type_ignores=[]), "theme.py", "exec")
     exec(code, namespace)
-    return namespace, tree
+    return namespace, widget_tree
 
 
 class QcolTest(unittest.TestCase):
