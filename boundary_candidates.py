@@ -158,3 +158,21 @@ def pick(cands, col, exp, lo=1.9, hi=2.1):
     key = (lambda c: c[1]) if col == 3 else (lambda c: c[0])
     pool = [c for c in cands if lo <= c[2] <= hi] or cands
     return key(min(pool, key=lambda c: abs(key(c) - exp)))
+
+
+def adjacent_candidate(candidates, current, direction, *, eps=1e-3):
+    """現在位置から指定方向にある最も近い候補を返す。
+
+    direction < 0 は前、direction > 0 は次の候補。候補が無ければ None。
+    同位置の候補は現在位置として扱い、飛ばす。
+    """
+    current = float(current)
+    if direction < 0:
+        pool = [c for c in candidates or ()
+                if float(c.pos) < current - eps]
+        return max(pool, key=lambda c: float(c.pos)) if pool else None
+    if direction > 0:
+        pool = [c for c in candidates or ()
+                if float(c.pos) > current + eps]
+        return min(pool, key=lambda c: float(c.pos)) if pool else None
+    return None

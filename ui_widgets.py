@@ -51,7 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 import theme
-from boundary_candidates import BoundaryCandidate
+from boundary_candidates import BoundaryCandidate, adjacent_candidate
 from job import Job, format_episode_number
 from theme import DEFAULT_THEME, THEMES, mono_font, qcol, repolish, ui_font
 from thumbnail_service import (
@@ -466,6 +466,7 @@ class FilmStrip(QWidget):
         self.setAccessibleName("話の並び")
         self.setAccessibleDescription(
             "選択中の話の開始・終了マーカーをドラッグして境界を調整できます。"
+            "左右キーで選択中の話の終了位置を前後の候補へ移動できます。"
             "右クリックで固定・自動検出の除外を切り替えられます。"
             "ルーラーをドラッグすると検出範囲を指定できます。")
         self.cuts = []
@@ -1119,6 +1120,8 @@ class FilmStrip(QWidget):
                 if movable:
                     self.setToolTip(
                         head + f"\nドラッグで候補へ移動（{len(movable)}箇所）"
+                        + ("\n左右キーで終了位置を前後の候補へ移動"
+                           if col == 4 else "")
                         + suffix)
                     self.setCursor(Qt.SizeHorCursor if self.editable
                                    else Qt.ArrowCursor)
@@ -1226,6 +1229,25 @@ class FilmStrip(QWidget):
             self.update()
         super().leaveEvent(e)
 
+    def _move_selected_end_to_adjacent_candidate(self, direction):
+        """選択中の話の終了位置を前後の吸着候補へ移動する。"""
+        if not self.editable or not (0 <= self.selected < len(self.cuts)):
+            return False
+        row = self.selected
+        col = 4
+        if self._boundary_is_locked(row, col):
+            self.boundary_drag_refused.emit(row, col)
+            return True
+        current = self.cuts[row][1]
+        cand = adjacent_candidate(
+            self._candidate_pool(row, col), current, direction,
+            eps=self.CANDIDATE_EPS)
+        if cand is None:
+            return False
+        self.boundary_moved.emit(
+            row, col, float(cand.pos), self._candidate_label(row, col, cand))
+        return True
+
     def keyPressEvent(self, e):
         if self._range_drag is not None:
             if e.key() == Qt.Key_Escape:
@@ -1243,12 +1265,16 @@ class FilmStrip(QWidget):
                 return
         if not self.cuts:
             return super().keyPressEvent(e)
+        # 開始はロゴでほぼ確定するため、左右キーは選択話の終了位置を
+        # 前後の吸着候補へ送る操作に使う。話の選択移動はHome/Endと
+        # 表側の上下キーに任せる。
+        if e.key() in (Qt.Key_Left, Qt.Key_Right):
+            self._move_selected_end_to_adjacent_candidate(
+                -1 if e.key() == Qt.Key_Left else 1)
+            e.accept()
+            return
         row = self.selected if self.selected >= 0 else 0
-        if e.key() == Qt.Key_Left:
-            row = max(0, row - 1)
-        elif e.key() == Qt.Key_Right:
-            row = min(len(self.cuts) - 1, row + 1)
-        elif e.key() == Qt.Key_Home:
+        if e.key() == Qt.Key_Home:
             row = 0
         elif e.key() == Qt.Key_End:
             row = len(self.cuts) - 1

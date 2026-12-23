@@ -234,6 +234,7 @@ class WinUiMixin:
         hint = QLabel(
             "話を選ぶと表の該当行が選択されます ／ "
             "黄色の境界をドラッグで調整（候補へ吸着） ／ "
+            "←→で選択話の終了を前後の候補へ ／ "
             "右クリックで固定・検出除外")
         hint.setObjectName("tlHint")
         tl_foot.addWidget(hint)
@@ -752,3 +753,30 @@ class WinUiMixin:
 
         sc = QShortcut(QKeySequence("Escape"), self)
         sc.activated.connect(self._cancel_operation)
+
+        # 選択中の話の終了位置を前後の吸着候補へ送る。開始はロゴで
+        # ほぼ確定するため、微妙にずれる終了側だけを対象にする。
+        sc = QShortcut(QKeySequence("Left"), self)
+        sc.activated.connect(lambda: self._move_selected_end_arrow(-1))
+        sc = QShortcut(QKeySequence("Right"), self)
+        sc.activated.connect(lambda: self._move_selected_end_arrow(1))
+
+    def _move_selected_end_arrow(self, direction):
+        focus = self.focusWidget()
+        # 文字・数値入力中と表のセル編集中は、カーソル移動を優先する。
+        if isinstance(focus, (QLineEdit, QSpinBox, QDoubleSpinBox)):
+            return
+        if self.table.state() == QAbstractItemView.EditingState:
+            return
+        # タイムライン自体にフォーカスがある場合はFilmStrip側で処理する
+        # ため、ショートカットと二重に動かさない。
+        if focus is self.strip:
+            return
+        if not self.current_job.src:
+            return
+        self.strip.set_selected(self.selected_row)
+        if not self.strip._move_selected_end_to_adjacent_candidate(direction):
+            side = "前" if direction < 0 else "次"
+            self.set_status(
+                f"{self.current_job.episode_label(self.selected_row)} の"
+                f"終了位置に{side}の候補がありません", "", "idle")

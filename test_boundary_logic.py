@@ -6,7 +6,11 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from boundary_candidates import BoundaryCandidate, merge_candidate_lists
+from boundary_candidates import (
+    BoundaryCandidate,
+    adjacent_candidate,
+    merge_candidate_lists,
+)
 from boundary_logic import (
     auto_period,
     cap_prev_end_for_next_start,
@@ -92,6 +96,15 @@ class BoundaryLogicTests(unittest.TestCase):
         self.assertEqual(logo_fallback_position(7202.0, 8372.0), 8372.0)
         self.assertEqual(logo_fallback_position(7202.0, 8402.0), 8402.0)
         self.assertIsNone(logo_fallback_position(8380.0, 8402.0))
+
+    def test_adjacent_candidate_for_end_arrow_keys(self):
+        cands = [BoundaryCandidate(pos=100.0),
+                 BoundaryCandidate(pos=120.0),
+                 BoundaryCandidate(pos=145.0)]
+        self.assertEqual(adjacent_candidate(cands, 120.0, -1).pos, 100.0)
+        self.assertEqual(adjacent_candidate(cands, 120.0, 1).pos, 145.0)
+        self.assertIsNone(adjacent_candidate(cands, 100.0, -1))
+        self.assertIsNone(adjacent_candidate(cands, 145.0, 1))
 
     def test_candidate_merge_preserves_evidence(self):
         base = [BoundaryCandidate(pos=100.0, black=1.0)]
