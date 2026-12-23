@@ -10309,6 +10309,8 @@ class Win(QMainWindow):
         # 「補正を中止して分割」で、補正の停止後に開始する分割の対象Job。
         # 補正がすでに停止している場合は即座に分割を開始する。
         self._split_after_cancel_job = None
+        # 分割開始直前の境界スナップショット（学習イベント記録用）。
+        self._split_snapshot = None
         self._work_job = None       # 実行中Workerの対象Job
         self.running = False
         self.snapping = False
@@ -15905,6 +15907,14 @@ class Win(QMainWindow):
         self.set_status(f"(1/{len(jobs)}) {jobs[0][2].name}", "0%", "ok")
         self.update_chip()
         self._sync_job_tab()
+        # 実際に分割する境界を、完了時の学習イベント用に固定する。
+        # 記録の失敗で分割自体を止めない。
+        try:
+            import logo_learning
+            self._split_snapshot = logo_learning.make_split_snapshot(job)
+        except Exception:  # noqa: BLE001
+            LOG.exception("failed to create split learning snapshot")
+            self._split_snapshot = None
         self.worker = Worker(job.src, jobs, not self.noover.isChecked())
         self.worker.progress.connect(self.on_progress)
         self.worker.done.connect(self.on_done)
@@ -15930,6 +15940,9 @@ class Win(QMainWindow):
         self.update_chip()
 
     def on_done(self, text, ok, skip, fail):
+        # 保留スナップショットは最初に取り出し、どの経路でも残さない。
+        split_snapshot = self._split_snapshot
+        self._split_snapshot = None
         # 結果の保存先は実行開始時に固定したJob（current_jobに依存しない）。
         job = self._work_job or self.current_job
         worker = self.worker
@@ -15940,6 +15953,16 @@ class Win(QMainWindow):
                  and ok + skip == len(jobs) == job.N)
         self.last_clean = clean
         job.clean = clean
+        # 全話が失敗なく分割できた場合だけ、最終境界を学習イベントへ残す。
+        # 一部分割・キャンセル・失敗では記録しない。
+        try:
+            import logo_learning
+            if logo_learning.should_record_final(
+                    split_snapshot, job, clean):
+                event = logo_learning.build_final_event(split_snapshot)
+                logo_learning.append_final_event(event)
+        except Exception:  # noqa: BLE001 - 記録失敗で完了処理を止めない
+            LOG.exception("failed to record final learning event")
         job.completed_count = ok if text.startswith("完了") else 0
         job.progress = 100 if text.startswith("完了") else 0
         job.status = "completed" if text.startswith("完了") else "loaded"
