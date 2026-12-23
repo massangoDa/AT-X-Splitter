@@ -2,7 +2,9 @@
 
 Uses the real logo segment ends measured on 2026-12-22 for
 『佐々木とピーちゃん』 (first episode is a 1-hour special) and
-『ニートくノ一となぜか同棲はじめました』 (12 episodes + Ex.01).
+『ニートくノ一となぜか同棲はじめました』 (12 episodes + Ex.01),
+and 『勇者刑に処す 懲罰勇者9004隊刑務記録』 (1-hour first slot,
+then mixed 25/30-minute periods).
 """
 
 import unittest
@@ -46,6 +48,8 @@ SASAKI_ENDS = [0.6, 3300.6, 4980.6, 6660.6, 8340.6, 10020.6, 11700.6,
                13320.6, 14940.6, 16560.6, 18180.6, 19800.6]
 NEET_ENDS = [780.0, 1560.0, 2340.0, 3120.0, 3900.0, 4740.0, 5580.0,
              6420.0, 7260.0, 8099.9, 8999.9, 9899.9]
+YUSHAKEI_ENDS = [0.8, 3600.8, 5400.8, 6900.8, 8400.8, 9900.8,
+                 11400.7, 12900.7, 14400.6, 16200.7, 18000.6, 19500.6]
 
 
 class SequenceLayoutTest(unittest.TestCase):
@@ -74,6 +78,28 @@ class SequenceLayoutTest(unittest.TestCase):
         self.assertAlmostEqual(ends[0], 2882.0, delta=5.0)
         self.assertAlmostEqual(ends[1], 4743.1, delta=5.0)
         self.assertAlmostEqual(ends[11], 21243.1, delta=5.0)
+
+    def test_first_hour_slot_with_mixed_periods(self):
+        # Median gap is 25min, so the 60min first slot is 2.4x median.
+        # It is still the E01 long layout, not a missing E02 logo.
+        mapper = load_mapper()
+        job = make_job(12, 21588.9, 1800.0)
+        result = mapper(job, segments(YUSHAKEI_ENDS))
+        self.assertEqual(result["sequence_long_rows"], [0])
+        self.assertEqual(result["matched_count"], 12)
+        self.assertEqual(result["extra_count"], 0)
+        self.assertEqual(result["missing_keys"], [])
+        starts = {key[0]: hyp["position"]
+                  for key, hyp in result["hypotheses"].items()
+                  if key[1] == 3}
+        self.assertAlmostEqual(starts[1], 3602.0, delta=3.0)
+        self.assertAlmostEqual(starts[2], 5402.0, delta=3.0)
+        self.assertAlmostEqual(starts[11], 19502.0, delta=3.0)
+        ends = {key[0]: hyp["position"]
+                for key, hyp in result["hypotheses"].items()
+                if key[1] == 4}
+        self.assertAlmostEqual(ends[0], 2882.0, delta=5.0)
+        self.assertAlmostEqual(ends[1], 5042.0, delta=5.0)
 
     def test_neet_thirteen_units_no_first_logo(self):
         mapper = load_mapper()

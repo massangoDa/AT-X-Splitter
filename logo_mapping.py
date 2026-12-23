@@ -472,9 +472,16 @@ def _logo_sequence_pairs(job, strong, junctions, lead):
     median_gap = _median(gaps)
     if not median_gap or median_gap < 240.0:
         return None
-    if any(gap < 0.45 * median_gap or gap > 2.2 * median_gap
-           for gap in gaps):
-        return None
+    for index, gap in enumerate(gaps):
+        # 先頭話だけは長尺があり得る。後続の周期が25分へ寄ると、
+        # 1時間枠の初回は中央値の2.4倍になり、通常上限2.2倍では
+        # 正しいロゴ列まで弾いてしまう。中段話の長尺はあり得ないため、
+        # 緩めるのはE01ロゴ直後の間隔だけに限る。
+        max_ratio = 3.0 if index == 0 and offset == 0 else 2.2
+        if gap < 0.45 * median_gap or gap > max_ratio * median_gap:
+            return None
+        if index == 0 and offset == 0 and gap > 4500.0:
+            return None
     duration = float(getattr(job, "D", 0.0) or 0.0)
     if duration > 0.0:
         tail = duration - (float(strong[-1].end) + lead)
