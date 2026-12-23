@@ -29,6 +29,7 @@ __all__ = [
     "cap_prev_end_for_next_start",
     "logo_fallback_position",
     "last_end_logo_fallback_allowed",
+    "seed_expected_values",
 ]
 
 
@@ -416,3 +417,31 @@ def last_end_logo_fallback_allowed(existing, start, episode_len, *,
         return True
     ratio = (float(existing) - float(start)) / expected
     return ratio < 0.55 or ratio > 1.45
+
+
+def seed_expected_values(vals, expected, *, protected=(), duration=None):
+    """補正開始前に表示・現在値をロゴ由来の推定位置へ寄せる。
+
+    Snapperへ渡す既存候補は呼び出し側で先に固定するため、ここで
+    valsを推定位置へ寄せても検出評価は変わらない。寄せないと、
+    開始だけロゴ位置へ進み終了が古い周期格子に残って、補正途中で
+    長尺話が30分・次話が0秒のように見える。順序調整で確定済み
+    終了が未処理の古い開始へ詰められる問題も避けられる。
+    """
+    protected = set(protected or ())
+    changed = {}
+    for key, pos in (expected or {}).items():
+        if key in protected or key not in vals:
+            continue
+        try:
+            pos = float(pos)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(pos):
+            continue
+        if duration is not None:
+            pos = min(max(pos, 0.0), float(duration))
+        if vals[key] != pos:
+            changed[key] = (vals[key], pos)
+            vals[key] = pos
+    return changed

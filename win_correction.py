@@ -25,6 +25,7 @@ from boundary_logic import (
     boundary_is_excluded,
     boundary_is_locked,
     normalize_scan_range,
+    seed_expected_values,
 )
 from logo_mapping import (
     apply_logo_scan,
@@ -745,6 +746,16 @@ class WinCorrectionMixin:
                 "snapper receives logo-first search centers: job=%s "
                 "boundaries=%d", self._job_label(job),
                 len(logo_expected))
+            if self._snap_scope_kind != "reverify":
+                # boundsの既存候補は固定済み。表示・現在値だけをロゴ
+                # 推定へ寄せ、補正途中で長尺話が30分・次話が0秒に
+                # 見える状態を作らない。中止しても推定位置が残る。
+                seeded = seed_expected_values(
+                    job.vals, logo_expected, duration=job.D)
+                if seeded and job is self.current_job:
+                    self._enforce_job_boundary_order(job, sync_ui=True)
+                    self.refresh_strip()
+                    self._update_sel_info()
         # 開始サムネイルでもロゴを確認できた境界は、現在の境界位置を
         # 支持する小さな加点として渡す。新しい候補位置は作らない。
         thumbnail_support = self._thumbnail_support_for(job, bound_keys)
@@ -1514,8 +1525,13 @@ class WinCorrectionMixin:
             extra_hard = {key for key in job.vals
                           if key[0] < self._snap_start_row
                           or key == (self._snap_start_row, self.C_S)}
-        repaired = self._enforce_job_boundary_order(
-            job, sync_ui=False, extra_hard=extra_hard)
+        # 全体補正の途中では、未処理境界の古い値へ確定済み境界を
+        # 詰めない。順序保証は全結果を書き込むon_snappedで行う。
+        # 範囲・部分補正だけは対象外アンカーを守るため途中で揃える。
+        repaired = {}
+        if extra_hard:
+            repaired = self._enforce_job_boundary_order(
+                job, sync_ui=False, extra_hard=extra_hard)
         if job is self.current_job:
             self._queue_snap_ui_update(
                 job, row, col, job.vals[(row, col)])

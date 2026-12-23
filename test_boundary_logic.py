@@ -24,6 +24,7 @@ from boundary_logic import (
     normalize_scan_range,
     recalc_cuts,
     sanitize_middle_end,
+    seed_expected_values,
 )
 
 
@@ -106,6 +107,18 @@ class BoundaryLogicTests(unittest.TestCase):
         # 長さが破綻した古い格子ならフォールバックを許す。
         self.assertTrue(last_end_logo_fallback_allowed(
             10440.0, 9902.726, 1437.0))
+
+    def test_seed_expected_values_prevents_zero_length_during_snap(self):
+        vals = {(0, 3): 2.0, (0, 4): 1802.0,
+                (1, 3): 1802.0, (1, 4): 3242.0,
+                (2, 3): 3602.0, (2, 4): 5042.0}
+        expected = {(0, 4): 2878.05, (1, 3): 3602.8,
+                    (1, 4): 5040.05, (2, 3): 5402.8,
+                    (2, 4): 6840.05}
+        seed_expected_values(vals, expected, duration=21588.0)
+        self.assertAlmostEqual(vals[(0, 4)] - vals[(0, 3)], 2876.05)
+        self.assertAlmostEqual(vals[(1, 4)] - vals[(1, 3)], 1437.25)
+        self.assertAlmostEqual(vals[(2, 4)] - vals[(2, 3)], 1437.25)
 
     def test_adjacent_candidate_for_end_arrow_keys(self):
         cands = [BoundaryCandidate(pos=100.0),
