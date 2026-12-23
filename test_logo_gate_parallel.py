@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """ゲート窓確認の並列化＋サムネイル再利用の単体テスト。
 
-atx.py / logo_detection.py / logo_gate.py と同じディレクトリに置いて
+プロジェクト直下で
     python3 -m unittest test_logo_gate_parallel -v
-で実行する。atx.py は PySide6 を import するため、必要な関数と
+で実行する。atx.py は PySide6 を import するため、
 LogoScanThread._run_logo_gate だけを AST で取り出して実行する。
+ゲート補助関数は logo_mapping.py から直接 import する。
 実動画・参照画像は不要（検出器は差し替える）。
 """
 import ast
@@ -35,29 +36,37 @@ def load_atx_parts():
     else:
         raise FileNotFoundError("atx.py が見つかりません")
     tree = ast.parse(source)
-    wanted_funcs = {"_logo_gate_workers", "_logo_gate_thumb_enabled",
-                    "_thumbnail_gate_hint"}
-    wanted_assigns = {"LOGO_SCAN_BEFORE", "LOGO_SCAN_AFTER",
-                      "LOGO_GATE_WORKERS_ENV", "LOGO_GATE_THUMB_ENV"}
-    nodes = []
     gate_method = None
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name in wanted_funcs:
-            nodes.append(node)
-        elif isinstance(node, ast.Assign) and any(
-                isinstance(t, ast.Name) and t.id in wanted_assigns
-                for t in node.targets):
-            nodes.append(node)
-        elif isinstance(node, ast.ClassDef) and node.name == "LogoScanThread":
+        if isinstance(node, ast.ClassDef) and node.name == "LogoScanThread":
             for item in node.body:
                 if (isinstance(item, ast.FunctionDef)
                         and item.name == "_run_logo_gate"):
                     gate_method = item
     if gate_method is None:
         raise AssertionError("LogoScanThread._run_logo_gate が見つかりません")
-    namespace = {"os": os, "threading": threading,
-                 "LOGO_LOG": logging.getLogger("test.atx.logo")}
-    exec(compile(ast.Module(body=nodes + [gate_method], type_ignores=[]),
+    from logo_mapping import (
+        LOGO_GATE_THUMB_ENV,
+        LOGO_GATE_WORKERS_ENV,
+        LOGO_SCAN_AFTER,
+        LOGO_SCAN_BEFORE,
+        _logo_gate_thumb_enabled,
+        _logo_gate_workers,
+        _thumbnail_gate_hint,
+    )
+    namespace = {
+        "os": os,
+        "threading": threading,
+        "LOGO_LOG": logging.getLogger("test.atx.logo"),
+        "LOGO_SCAN_BEFORE": LOGO_SCAN_BEFORE,
+        "LOGO_SCAN_AFTER": LOGO_SCAN_AFTER,
+        "LOGO_GATE_WORKERS_ENV": LOGO_GATE_WORKERS_ENV,
+        "LOGO_GATE_THUMB_ENV": LOGO_GATE_THUMB_ENV,
+        "_logo_gate_workers": _logo_gate_workers,
+        "_logo_gate_thumb_enabled": _logo_gate_thumb_enabled,
+        "_thumbnail_gate_hint": _thumbnail_gate_hint,
+    }
+    exec(compile(ast.Module(body=[gate_method], type_ignores=[]),
                  "atx.py (extracted)", "exec"), namespace)
     return namespace
 

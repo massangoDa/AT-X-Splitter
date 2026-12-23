@@ -40,5 +40,5 @@ python atx.py
 ## テスト
 
 ```sh
-python -m unittest test_logo_sequence test_paint_guard test_logo_gate_parallel -v
+python -m unittest test_boundary_logic test_logo_learning test_logo_sequence test_paint_guard test_logo_gate_parallel -v
 ```

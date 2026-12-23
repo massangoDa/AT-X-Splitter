@@ -5,54 +5,19 @@ Uses the real logo segment ends measured on 2026-12-22 for
 『ニートくノ一となぜか同棲はじめました』 (12 episodes + Ex.01).
 """
 
-import ast
-import logging
-import math
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
+
+from boundary_logic import sanitize_middle_end
+from logo_mapping import map_logo_occurrences
 
 
 def load_mapper():
-    src = Path(__file__).with_name("atx.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    wanted = {
-        "logo_junction_times", "_logo_lead_prior", "_logo_match_score",
-        "_logo_sequence_pairs", "map_logo_occurrences", "_median",
-        "boundary_is_locked", "boundary_is_excluded",
-        "sanitize_middle_end",
-    }
-    nodes = []
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name in wanted:
-            nodes.append(node)
-        elif isinstance(node, ast.Assign):
-            names = {t.id for t in node.targets if isinstance(t, ast.Name)}
-            if names & {"COL_START", "COL_END"} or any(
-                    name.startswith("LOGO_FIRST_") for name in names):
-                nodes.append(node)
-    namespace = {
-        "math": math,
-        "LOGO_LOG": logging.getLogger("test"),
-        "LOGO_MIN_CONFIDENCE": 0.65,
-    }
-    # Constants first, then functions (order in file is fine, but
-    # LOGO_FIRST_MIN_CONFIDENCE references LOGO_MIN_CONFIDENCE).
-    code = compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec")
-    exec(code, namespace)
-    return namespace["map_logo_occurrences"]
+    return map_logo_occurrences
 
 
 def load_sanitize():
-    src = Path(__file__).with_name("atx.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    nodes = [node for node in tree.body
-             if isinstance(node, ast.FunctionDef)
-             and node.name == "sanitize_middle_end"]
-    namespace = {}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), "atx.py", "exec"),
-         namespace)
-    return namespace["sanitize_middle_end"]
+    return sanitize_middle_end
 
 
 def make_job(n, duration, period, head=2.0):
