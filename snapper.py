@@ -30,12 +30,14 @@ from boundary_analysis import (
     candidate_length_prior,
     candidate_prior,
     score_boundary_candidate,
+    strong_end_rescue_candidate,
 )
 from boundary_candidates import BoundaryCandidate
 from boundary_logic import (
     COL_END,
     COL_START,
     cap_prev_end_for_next_start,
+    last_end_logo_fallback_allowed,
     logo_fallback_position,
     normalize_scan_range,
     sanitize_middle_end,
@@ -1105,6 +1107,28 @@ class Snapper(QThread):
         existing = next((c for c in cands if c.existing), None)
         existing_score = (self._score_candidate(existing, exp, col, prev_end)
                           if existing is not None else float("-inf"))
+        rescue = None
+        if col == 4 and self._current_row != self._last_row:
+            rescue = strong_end_rescue_candidate(
+                [c for _s, c in ranked],
+                exp,
+                p.evidence(existing) if existing is not None else 0.0,
+                p)
+            if rescue is not None and rescue is not best:
+                best_dist = abs(best.pos - exp)
+                best_weak = (
+                    best_dist > p.max_weak_shift
+                    and not (best.black > 0.0 and best.silence > 0.0))
+                if best.existing or best_dist > 90.0 or best_weak:
+                    best = rescue
+                    best_score = self._score_candidate(
+                        best, exp, col, prev_end)
+                else:
+                    rescue = None
+            elif rescue is best:
+                pass
+            else:
+                rescue = None
 
         # ごく僅かな揺れでは既存値を動かさない。
         if existing is not None and abs(best.pos - existing.pos) <= p.existing_match_tol:
@@ -1185,12 +1209,15 @@ class Snapper(QThread):
 
         dist = abs(best.pos - exp)
         # 予測から大きく離れた候補は、黒と無音の両方が揃っているときだけ採用。
-        if dist > p.max_weak_shift and not (best.black > 0.0 and best.silence > 0.0):
+        if (best is not rescue and dist > p.max_weak_shift
+                and not (best.black > 0.0 and best.silence > 0.0)):
             if existing is not None and p.evidence(existing) >= p.evidence_min:
                 return decide(existing.pos, "weak_shift_existing")
             return decide(None, "weak_shift")
 
-        if existing is not None and not existing.manual:
+        if best is rescue:
+            pass
+        elif existing is not None and not existing.manual:
             if p.evidence(existing) > 0.0:
                 # 既存位置に根拠がある場合、明確に強い候補だけ動かす。
                 if p.evidence(best) >= max(p.strong_evidence_min,
@@ -1213,7 +1240,8 @@ class Snapper(QThread):
 
         if last_end:
             best.pos = min(best.pos, self.dur)
-        return decide(best.pos, "adopted")
+        return decide(best.pos,
+                      "strong_end_rescue" if best is rescue else "adopted")
 
     def export_candidates(self, chosen=None):
         """直近の境界評価で見つかった候補を、UIへ渡せる形で返す。
@@ -1848,6 +1876,11 @@ class Snapper(QThread):
                     if best is None:
                         fallback = logo_fallback_position(
                             t, self.logo_expected.get(key))
+                        if (col == COL_END and row == self._last_row
+                                and not last_end_logo_fallback_allowed(
+                                    t, prev_end, self.episode_len,
+                                    long_row=row in self.long_rows)):
+                            fallback = None
                         if fallback is not None:
                             # 黒・無音を読めなくても、ロゴ列から得た位置が
                             # 古い予測格子よりはるかに正しい。未検出として

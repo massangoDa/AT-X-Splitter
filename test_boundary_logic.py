@@ -19,6 +19,7 @@ from boundary_logic import (
     boundary_order_violations,
     build_cuts,
     enforce_boundary_order,
+    last_end_logo_fallback_allowed,
     logo_fallback_position,
     normalize_scan_range,
     recalc_cuts,
@@ -96,6 +97,15 @@ class BoundaryLogicTests(unittest.TestCase):
         self.assertEqual(logo_fallback_position(7202.0, 8372.0), 8372.0)
         self.assertEqual(logo_fallback_position(7202.0, 8402.0), 8402.0)
         self.assertIsNone(logo_fallback_position(8380.0, 8402.0))
+
+    def test_last_end_logo_fallback_guard(self):
+        # 『勇者刑に処す』E12: 現在値21240は開始19502.75から1737秒で、
+        # 通常長1437秒の1.21倍。最終話として説明できるため倒さない。
+        self.assertFalse(last_end_logo_fallback_allowed(
+            21240.0, 19502.75, 1437.0))
+        # 長さが破綻した古い格子ならフォールバックを許す。
+        self.assertTrue(last_end_logo_fallback_allowed(
+            10440.0, 9902.726, 1437.0))
 
     def test_adjacent_candidate_for_end_arrow_keys(self):
         cands = [BoundaryCandidate(pos=100.0),

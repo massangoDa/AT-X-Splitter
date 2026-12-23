@@ -15,6 +15,7 @@ from boundary_analysis import (
     format_reverify_plan,
     make_reverify_profile,
     score_boundary_candidate,
+    strong_end_rescue_candidate,
 )
 from boundary_candidates import BoundaryCandidate
 from time_utils import fmt, parse
@@ -62,6 +63,23 @@ class BoundaryAnalysisTests(unittest.TestCase):
             score_boundary_candidate(strong, 1802.0, 3, 1440.0, profile),
             score_boundary_candidate(weak, 1802.0, 3, 1440.0, profile),
         )
+
+    def test_strong_end_rescue_candidate(self):
+        profile = SnapperProfile()
+        existing = BoundaryCandidate(pos=15840.0, scene=1.0, existing=True)
+        correct = BoundaryCandidate(pos=15901.788, silence=1.0)
+        scene_only = BoundaryCandidate(pos=15842.0, scene=1.0)
+        got = strong_end_rescue_candidate(
+            [existing, scene_only, correct], 15839.85,
+            profile.evidence(existing), profile)
+        self.assertIs(got, correct)
+        # 既存位置に十分な根拠がある場合は救済で上書きしない。
+        self.assertIsNone(strong_end_rescue_candidate(
+            [correct], 15839.85, profile.evidence_min, profile))
+        # 予測から90秒を超える候補は対象外。
+        far = BoundaryCandidate(pos=16000.0, black=1.0)
+        self.assertIsNone(strong_end_rescue_candidate(
+            [far], 15839.85, 0.0, profile))
 
     def test_auto_long_only_first_and_last(self):
         self.assertTrue(auto_long_allowed(0, 12))

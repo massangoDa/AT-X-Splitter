@@ -276,6 +276,35 @@ def score_boundary_candidate(cand, exp, col, prev_end, profile):
     return score
 
 
+def strong_end_rescue_candidate(candidates, exp, existing_evidence, profile,
+                                *, max_shift=90.0):
+    """予測から少し離れた強い終了候補を救済する。
+
+    終了位置は作品ごとに本編長が30〜60秒ずれることがあり、予測近さの
+    priorだけで見ると、予測近くの場面転換だけの候補や根拠なし既存値が、
+    黒フレーム満点・無音満点の正しい候補に勝ってしまう。既存値に根拠が
+    無い場合に限り、予測から90秒以内で黒または無音がほぼ満点の候補を
+    返す。最終話は特番・末尾余りの影響が大きいため呼び出し側で除外する。
+    """
+    if existing_evidence >= profile.evidence_min:
+        return None
+    pool = []
+    for cand in candidates or ():
+        if cand.existing or cand.manual or cand.duration:
+            continue
+        if abs(float(cand.pos) - float(exp)) > max_shift:
+            continue
+        if profile.evidence(cand) < profile.move_evidence_min:
+            continue
+        if cand.black < 0.95 and cand.silence < 0.95:
+            continue
+        pool.append(cand)
+    if not pool:
+        return None
+    return max(pool, key=lambda c: (
+        profile.evidence(c), -abs(float(c.pos) - float(exp))))
+
+
 @dataclass
 class CandidateDiagnostic:
     """1つの候補について記録する診断情報（UIには表示しない）。"""

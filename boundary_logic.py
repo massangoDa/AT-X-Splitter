@@ -28,6 +28,7 @@ __all__ = [
     "sanitize_middle_end",
     "cap_prev_end_for_next_start",
     "logo_fallback_position",
+    "last_end_logo_fallback_allowed",
 ]
 
 
@@ -397,3 +398,21 @@ def logo_fallback_position(existing, logo_expected, *, min_shift=120.0):
     if abs(float(logo_expected) - float(existing)) < float(min_shift):
         return None
     return float(logo_expected)
+
+
+def last_end_logo_fallback_allowed(existing, start, episode_len, *,
+                                   long_row=False):
+    """最終話終了でロゴ推定位置へ倒してよいか。
+
+    最終話は通常より長い特番や末尾構成があり得る。現在値の長さが
+    本編長の0.55〜1.45倍（長尺ならその2倍基準）で説明できる場合は、
+    根拠が読めなかっただけで開始+通常長へ戻さない。現在値が明らかな
+    古い格子で長さが破綻している場合だけフォールバックを許す。
+    """
+    if existing is None or start is None or not episode_len:
+        return True
+    expected = float(episode_len) * (2.0 if long_row else 1.0)
+    if expected <= 0.0:
+        return True
+    ratio = (float(existing) - float(start)) / expected
+    return ratio < 0.55 or ratio > 1.45
