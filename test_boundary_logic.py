@@ -9,11 +9,13 @@ from types import SimpleNamespace
 from boundary_candidates import BoundaryCandidate, merge_candidate_lists
 from boundary_logic import (
     auto_period,
+    cap_prev_end_for_next_start,
     boundary_is_excluded,
     boundary_is_locked,
     boundary_order_violations,
     build_cuts,
     enforce_boundary_order,
+    logo_fallback_position,
     normalize_scan_range,
     recalc_cuts,
     sanitize_middle_end,
@@ -75,6 +77,21 @@ class BoundaryLogicTests(unittest.TestCase):
         self.assertEqual(
             sanitize_middle_end(0, 11, 2.0, 2927.0, 2882.0, 1440.0),
             2927.0)
+
+    def test_logo_fallback_and_prev_end_cap(self):
+        # 『勇者刑に処す』E04 end / E05 start: the end search center was
+        # 8372 and the next logo start 8402, exactly min_gap later. Using
+        # 8372 as prev_end filtered the correct start candidate.
+        self.assertAlmostEqual(
+            cap_prev_end_for_next_start(8372.0, 8402.0, 30.0),
+            8371.999)
+        self.assertEqual(
+            cap_prev_end_for_next_start(8300.0, 8402.0, 30.0), 8300.0)
+        # No black/silence evidence must not leave the old 30-minute grid
+        # when the logo sequence puts the boundary far away.
+        self.assertEqual(logo_fallback_position(7202.0, 8372.0), 8372.0)
+        self.assertEqual(logo_fallback_position(7202.0, 8402.0), 8402.0)
+        self.assertIsNone(logo_fallback_position(8380.0, 8402.0))
 
     def test_candidate_merge_preserves_evidence(self):
         base = [BoundaryCandidate(pos=100.0, black=1.0)]

@@ -26,6 +26,8 @@ __all__ = [
     "boundary_is_excluded",
     "normalize_scan_range",
     "sanitize_middle_end",
+    "cap_prev_end_for_next_start",
+    "logo_fallback_position",
 ]
 
 
@@ -367,3 +369,31 @@ def sanitize_middle_end(row, last_row, start, end, exp, episode_len):
     # 探索中心まで外れている場合は「開始＋本編の長さ」を候補として
     # 採用する。あり得ない長さのまま残すより、後で候補から直せる。
     return float(start) + float(episode_len)
+
+
+def cap_prev_end_for_next_start(prev_end, next_start, min_gap):
+    """次話開始の評価用に、前話終了の基準位置へ上限を付ける。
+
+    終了境界を検出できなかった場合、探索中心をそのまま prev_end に
+    すると、次話開始が探索中心+min_gap以内にある構成では正しい開始
+    候補まで順序フィルタで除外される。境界値そのものではなく、次話
+    開始を評価するための基準だけを少し手前へ戻す。
+    """
+    if prev_end is None or next_start is None:
+        return prev_end
+    return min(float(prev_end), float(next_start) - float(min_gap) - 0.001)
+
+
+def logo_fallback_position(existing, logo_expected, *, min_shift=120.0):
+    """証拠が無い境界で、古い予測格子よりロゴ由来位置を優先するか決める。
+
+    ロゴ列から得た探索中心と現在値が大きく離れているのに黒・無音の
+    根拠が見つからなかった場合、現在値を残すと数分〜数十分ずれた
+    境界になる。近い場合は従来どおり現在値を維持し、大きく離れた
+    場合だけロゴ由来の推定位置を返す。
+    """
+    if existing is None or logo_expected is None:
+        return None
+    if abs(float(logo_expected) - float(existing)) < float(min_shift):
+        return None
+    return float(logo_expected)

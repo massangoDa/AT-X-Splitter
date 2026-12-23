@@ -35,6 +35,8 @@ from boundary_candidates import BoundaryCandidate
 from boundary_logic import (
     COL_END,
     COL_START,
+    cap_prev_end_for_next_start,
+    logo_fallback_position,
     normalize_scan_range,
     sanitize_middle_end,
 )
@@ -1843,6 +1845,16 @@ class Snapper(QThread):
                     source = self._find_source or "custom"
                     reason = self._find_reason or (
                         "adopted" if best is not None else "no_candidate")
+                    if best is None:
+                        fallback = logo_fallback_position(
+                            t, self.logo_expected.get(key))
+                        if fallback is not None:
+                            # 黒・無音を読めなくても、ロゴ列から得た位置が
+                            # 古い予測格子よりはるかに正しい。未検出として
+                            # 数十分ずれた現在値を残さない。
+                            best = fallback
+                            source = "logo_fallback"
+                            reason = "logo_expected_no_evidence"
                     if col == COL_END and best is not None:
                         sane = sanitize_middle_end(
                             row, self._last_row, prev_end, best, exp,
@@ -1880,12 +1892,17 @@ class Snapper(QThread):
                     prev_end = best if best is not None else t
                 else:
                     # 検出できなければ予測終了位置を次の開始位置の基準にする。
-                    prev_end = exp
+                    # ただし次話開始がその直後にある場合、基準が近すぎて
+                    # 正しい開始候補を順序フィルタで消してしまうため、
+                    # 評価用基準だけを次話開始-min_gapの手前へ戻す。
+                    prev_end = best if best is not None else exp
+                    prev_end = cap_prev_end_for_next_start(
+                        prev_end,
+                        self.logo_expected.get((row + 1, COL_START)),
+                        self.profile.min_gap)
                 if best is not None:
                     out.append((row, col, best))
                     hit += 1
-                    if col == 4:
-                        prev_end = best
                     # 予測位置から大きく外れた境界は、後から確認できるよう残す。
                     if abs(best - exp) > self.profile.jump_threshold:
                         self.jumps.append((row, best - exp))
