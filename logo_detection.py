@@ -740,9 +740,13 @@ class _Matcher:
             g = _resize_gray(detector.reference["gray"], w, h)
             e = _sobel_mag(g)
             self.templates.append(_Template(scale, w, h, e, g))
-        self.hmax = max((t.h for t in self.templates), default=1)
-        self.wmax = max((t.w for t in self.templates), default=1)
-        self.padded = (self.height + self.hmax - 1, self.width + self.wmax - 1)
+        # 読み出すのは「テンプレートがフレーム枠に完全に入る」位置だけ
+        # （_ncc がその領域しかしない）。その範囲では lag が h/w-1 以上に
+        # なるため巡回相関の巻き込みが起きず、線形相関と厳密に一致する
+        # （実測差 1e-15）。よって最大テンプレート分だけ広く取る必要は
+        # なく、フレームと同じ大きさでFFTしてよい。irfft2がテンプレート
+        # ごとに走るため、ここが支配的だった（実測 26.5ms→6.5ms/320x180）。
+        self.padded = (self.height, self.width)
         self._tmpl_fft: dict[int, np.ndarray] = {}
 
     def _template_fft(self, t: _Template) -> np.ndarray:

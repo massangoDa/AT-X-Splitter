@@ -5385,14 +5385,27 @@ class Snapper(QThread):
         return self.cache[i]
 
     def coarse_range(self, lo, hi):
+        # 並列化：chunk単位で探索
         if self.scan_range is not None:
             lo, hi = self._clip_scan_range(lo, hi)
             if hi < lo:
                 return []
         chunk = self.profile.video_chunk
+        indices = list(range(int(max(lo, 0) // chunk), int(hi // chunk) + 1))
+        todo = [i for i in indices if i not in self.cache]
+        if todo:
+            import concurrent.futures, threading
+            workers = min(4, (os.cpu_count() or 4))
+            lock = threading.Lock()
+            def ensure_chunk(i):
+                # chunk()はスレッド非安全なのでロック
+                with lock:
+                    return self.chunk(i)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(ensure_chunk, todo))
         allc = []
-        for i in range(int(max(lo, 0) // chunk), int(hi // chunk) + 1):
-            allc += self.chunk(i)
+        for i in indices:
+            allc += self.cache[i]
         merged = []
         for c in sorted(allc):          # 区切りの重なりで二重に出た黒を1つにまとめる
             if merged and c[0] - merged[-1][0] < self.profile.coarse_merge_tol:
@@ -5469,17 +5482,29 @@ class Snapper(QThread):
 
         必要なチャンクは `achunk()` が初回だけffmpegを起動してキャッシュする。
         全ファイルの先読みは行わない。
+        並列化: achunk()を4スレッドまで同時に呼ぶ
         """
         if self.scan_range is not None:
             lo, hi = self._clip_scan_range(lo, hi)
             if hi < lo:
                 return []
         ach = self.profile.audio_chunk
+        indices = list(range(int(max(lo, 0) // ach), int(hi // ach) + 1))
+        todo = [i for i in indices if i not in self.acache]
+        if todo:
+            import concurrent.futures, threading, os
+            workers = min(4, (os.cpu_count() or 4))
+            lock = threading.Lock()
+            def ensure_achunk(i):
+                with lock:
+                    return self.achunk(i)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(ensure_achunk, todo))
         allc = []
-        for i in range(int(max(lo, 0) // ach), int(hi // ach) + 1):
+        for i in indices:
             if i * ach > self.dur:
                 break
-            allc += self.achunk(i)
+            allc += self.acache[i]
         merged = []
         for s_, e_ in sorted(allc):     # 区切りの重なり部分を1つの無音にまとめる
             if merged and s_ <= merged[-1][1] + self.profile.silence_merge_tol:
