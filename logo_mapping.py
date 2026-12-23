@@ -126,6 +126,112 @@ LOGO_FIRST_MIN_CONFIDENCE = LOGO_MIN_CONFIDENCE
 LOGO_FIRST_ADOPT_TOL = 5.0
 
 
+
+def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
+    """ゲート省略時の開始・終了探索中心を作る。
+
+    窓確認で得たロゴから各話の開始位置を補正し、終了位置は
+    「補正後の開始＋本編の長さ」にする。周期予測が1話ごとに
+    ずれていても、終了の探索中心へ累積ずれを持ち込まない。
+    境界値そのものは変更せず、Snapperの探索中心だけを返す。
+    """
+    if job is None:
+        return {}
+    n = int(getattr(job, "N", 0) or 0)
+    vals = getattr(job, "vals", None) or {}
+    expected = getattr(job, "expected", None) or {}
+    long_flags = getattr(job, "long", None) or ()
+    logo_long_rows = set(getattr(job, "logo_long_rows", None) or ())
+    manual = set(getattr(job, "manual", None) or ())
+
+    def protected(row, col):
+        return ((row, col) in manual
+                or boundary_is_locked(job, row, col)
+                or boundary_is_excluded(job, row, col))
+
+    def strongest(row):
+        segs = [
+            seg for seg in (results or {}).get((row, COL_START), ())
+            if float(getattr(seg, "confidence", 0.0) or 0.0)
+            >= LOGO_FIRST_MIN_CONFIDENCE
+        ]
+        return max(segs, key=lambda seg: float(seg.confidence)) if segs else None
+
+    starts = {}
+    segments = {}
+    for row in range(n):
+        seg = strongest(row)
+        segments[row] = seg
+        if seg is not None:
+            starts[row] = float(seg.end) + float(lead)
+        elif (row, COL_START) in vals:
+            starts[row] = float(vals[(row, COL_START)])
+
+    lengths = []
+    for source in (expected, vals):
+        lengths = []
+        for row in range(n):
+            if row < len(long_flags) and long_flags[row]:
+                continue
+            if row in logo_long_rows:
+                continue
+            try:
+                length = (float(source[(row, COL_END)])
+                          - float(source[(row, COL_START)]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if length > 0.0:
+                lengths.append(length)
+        if lengths:
+            break
+    episode_len = _median(lengths) if lengths else None
+    duration = float(getattr(job, "D", 0.0) or 0.0)
+
+    hypotheses = {}
+
+    def add(row, col, position, kind):
+        if protected(row, col):
+            return
+        position = min(max(float(position), 0.0), duration or float(position))
+        existing = float(vals.get((row, col), 0.0) or 0.0)
+        seg = segments.get(row)
+        peak = getattr(seg, "peak", None) if seg is not None else None
+        hypotheses[(row, col)] = {
+            "position": position,
+            "kind": kind,
+            "row": int(row),
+            "col": int(col),
+            "existing": existing,
+            "delta": position - existing,
+            "logo_start": float(seg.start) if seg is not None else None,
+            "logo_end": float(seg.end) if seg is not None else None,
+            "peak_time": (float(getattr(peak, "time", seg.end))
+                          if seg is not None else None),
+            "similarity": (float(getattr(seg, "similarity", 0.0))
+                           if seg is not None else 0.0),
+            "confidence": (float(getattr(seg, "confidence", 0.0))
+                           if seg is not None else 0.0),
+            "occurrence": -1,
+            "lead_prior": float(lead),
+        }
+
+    for row in range(n):
+        if segments.get(row) is not None and row in starts:
+            add(row, COL_START, starts[row], "gate_start")
+        if episode_len and row in starts:
+            factor = (2.0 if row in logo_long_rows
+                      or (row < len(long_flags) and long_flags[row])
+                      else 1.0)
+            end = starts[row] + episode_len * factor
+            next_start = starts.get(row + 1)
+            if next_start is not None:
+                end = min(end, next_start - 30.0)
+            if duration > 0.0:
+                end = min(end, duration)
+            add(row, COL_END, end, "gate_end")
+    return hypotheses
+
+
 def logo_scan_windows(job, before=LOGO_SCAN_BEFORE, after=LOGO_SCAN_AFTER,
                       *, skip_first=False):
     """ロゴを探す窓を作る。

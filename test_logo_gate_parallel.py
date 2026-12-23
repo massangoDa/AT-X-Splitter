@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import logo_detection
 from logo_detection import (LogoDetector, ThumbnailLogoResult,
                             check_thumbnail_consistency)
+from logo_mapping import build_gate_hypotheses
 
 
 def load_atx_parts():
@@ -53,6 +54,7 @@ def load_atx_parts():
         _logo_gate_thumb_enabled,
         _logo_gate_workers,
         _thumbnail_gate_hint,
+        build_gate_hypotheses,
     )
     namespace = {
         "os": os,
@@ -65,6 +67,7 @@ def load_atx_parts():
         "_logo_gate_workers": _logo_gate_workers,
         "_logo_gate_thumb_enabled": _logo_gate_thumb_enabled,
         "_thumbnail_gate_hint": _thumbnail_gate_hint,
+        "build_gate_hypotheses": build_gate_hypotheses,
     }
     exec(compile(ast.Module(body=[gate_method], type_ignores=[]),
                  "logo_threads.py (extracted)", "exec"), namespace)
@@ -191,6 +194,11 @@ class FakeJob:
             start = 2.0 + row * 1500.0
             self.vals[(row, 3)] = start
             self.vals[(row, 4)] = start + 1438.0
+        self.expected = dict(self.vals)
+        self.manual = set()
+        self.locked = set()
+        self.excluded = set()
+        self.logo_long_rows = set()
         self.thumbnail_checks = {}
         for row in thumb_rows:
             start = self.vals[(row, 3)]
@@ -358,6 +366,34 @@ class RefineAtTest(unittest.TestCase):
         self.assertEqual(captured["cluster"], [(95.0, {"scale": 0.45})])
 
 
+
+class GateHypothesesTest(unittest.TestCase):
+    def test_end_centers_follow_corrected_starts_not_period_grid(self):
+        job = FakeJob(n=6)
+        # 予測は30分周期・24分本編、実測開始は29分周期。
+        job.D = 10488.143
+        job.vals = {}
+        for row in range(6):
+            predicted_start = row * 1800.0
+            job.vals[(row, 3)] = predicted_start
+            job.vals[(row, 4)] = predicted_start + 1440.0
+        job.expected = dict(job.vals)
+        job.vals[(0, 3)] = 2.0
+        results = {}
+        for row in range(1, 6):
+            actual_start = 2.0 + row * 1740.0
+            results[(row, 3)] = [FakeSegment(
+                start=actual_start - 6.0,
+                end=actual_start - 2.5,
+                confidence=1.0,
+                similarity=0.95,
+            )]
+        hypotheses = build_gate_hypotheses(job, results)
+        self.assertEqual(hypotheses[(5, 3)]["position"], 8702.0)
+        self.assertEqual(hypotheses[(5, 4)]["position"], 10142.0)
+        self.assertEqual(hypotheses[(0, 4)]["position"], 1442.0)
+        self.assertEqual(hypotheses[(5, 4)]["delta"], -298.0)
+
 class GateParallelTest(unittest.TestCase):
     def run_gate(self, job, detector):
         thread = FakeThread(job)
@@ -386,6 +422,12 @@ class GateParallelTest(unittest.TestCase):
         # ワーカーの stats がメイン検出器へ合算されている。
         self.assertEqual(detector.stats["windows"], 11)
         self.assertEqual(detector.stats["ffmpeg_calls"], 4 * 2 + 7)
+        # ゲート省略時も開始・終了の探索中心を作る。
+        self.assertEqual(
+            thread.gate_hypotheses[(11, 4)]["position"],
+            job.vals[(11, 3)] + 1438.0)
+        self.assertEqual(
+            thread.gate_hypotheses[(11, 4)]["kind"], "gate_end")
 
     def test_refine_miss_falls_back_to_search(self):
         job = FakeJob(thumb_rows=tuple(range(1, 12)))

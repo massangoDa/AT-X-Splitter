@@ -1250,6 +1250,7 @@ def latest_event_detail(
                 key=lambda item: abs(float(item["pos"]) - final_pos))
         boundary_details.append({
             "row": row,
+            "label": detail.get("label") or f"E{row + 1:02d}",
             "col": col,
             "kind": "start" if col == COL_START else "end",
             "final": _rounded(final_pos),
@@ -1305,7 +1306,7 @@ def _print_latest_detail(detail: Mapping[str, Any]) -> None:
                 delta is None or abs(delta) <= 1.0):
             continue
         print(
-            f"  E{int(boundary['row']) + 1:02d} {boundary['kind']}: "
+            f"  {boundary.get('label')} {boundary['kind']}: "
             f"exp={boundary.get('exp')} existing={boundary.get('existing')} "
             f"chosen={boundary.get('chosen')} final={boundary.get('final')} "
             f"source={boundary.get('source')} reason={boundary.get('reason')} "

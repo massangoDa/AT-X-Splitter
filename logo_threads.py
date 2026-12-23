@@ -15,6 +15,7 @@ from logo_mapping import (
     LOGO_SCAN_MAX_SEGMENTS,
     _logo_gate_workers,
     _thumbnail_gate_hint,
+    build_gate_hypotheses,
     logo_scan_windows,
     run_logo_full_scan,
     run_logo_scan,
@@ -212,6 +213,14 @@ class LogoScanThread(QThread):
         def finish(gate, results):
             gate["workers"] = workers
             gate["thumb_reused"] = thumb_reused
+            if gate.get("decision") == "skip":
+                # 規則的レイアウトでも周期予測が少しずつずれることがある。
+                # ロゴで補正した開始位置から終了の探索中心も作り、
+                # Snapperが古い周期グリッドの終了位置を探さないようにする。
+                self.gate_hypotheses = build_gate_hypotheses(
+                    self.job, results)
+            else:
+                self.gate_hypotheses = {}
             if thumb_reused:
                 LOGO_LOG.info(
                     "logo gate thumbnail reuse: job=%s reused=%d/%d "
@@ -314,27 +323,6 @@ class LogoScanThread(QThread):
             "base_row": layout["base_row"],
         }
         if gate.get("decision") == "skip":
-            # Snapperの探索中心を補正後の開始位置へ移す。
-            self.gate_hypotheses = {}
-            for key, segs in recheck_results.items():
-                seg = max(segs, key=lambda x: float(x.confidence))
-                position = float(seg.end) + 2.5
-                existing = float(self.job.vals.get(key, 0.0) or 0.0)
-                self.gate_hypotheses[key] = {
-                    "position": position,
-                    "kind": "gate_probe",
-                    "row": int(key[0]),
-                    "col": int(key[1]),
-                    "existing": existing,
-                    "delta": position - existing,
-                    "logo_start": float(seg.start),
-                    "logo_end": float(seg.end),
-                    "peak_time": float(seg.peak.time),
-                    "similarity": float(seg.similarity),
-                    "confidence": float(seg.confidence),
-                    "occurrence": -1,
-                    "lead_prior": 2.5,
-                }
             return finish(gate, recheck_results)
         return finish(gate, results)
 
