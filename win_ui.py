@@ -1,0 +1,754 @@
+#!/usr/bin/env python3
+"""メインウィンドウの画面構築とショートカット。
+
+Winクラスへmixinとして組み込まれる。単独では使わず、状態はWinの
+属性を共有する。
+"""
+
+from __future__ import annotations
+
+import theme
+from PySide6.QtCore import (
+    QSize,
+    Qt,
+)
+from PySide6.QtGui import (
+    QFont,
+    QKeySequence,
+    QShortcut,
+)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QPushButton,
+    QSizePolicy,
+    QSpinBox,
+    QStackedWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+from theme import (
+    THEMES,
+    mono_font,
+    ui_font,
+)
+from ui_widgets import (
+    AmberCheck,
+    BrandMark,
+    CheckHeader,
+    CueTable,
+    Dot,
+    ElidedLabel,
+    EmptyPage,
+    FieldBox,
+    FilmStrip,
+    JobTabBar,
+    StartThumbnailStrip,
+    StatusChip,
+    Swatch,
+    TimeDelegate,
+    make_icon,
+    theme_icon,
+)
+from win_common import VERSION
+
+
+class WinUiMixin:
+    # ---------- construction ----------
+    def _build_ui(self):
+        root = QWidget()
+        root.setObjectName("root")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # topbar
+        top = QWidget()
+        top.setObjectName("topbar")
+        top.setFixedHeight(52)
+        t = QHBoxLayout(top)
+        t.setContentsMargins(22, 0, 22, 0)
+        t.setSpacing(9)
+        t.addWidget(BrandMark(18))
+        brand = QLabel("AT-X Splitter")
+        brand.setObjectName("brandName")
+        brand.setFont(ui_font(13, QFont.Weight.DemiBold))
+        brand.setAccessibleName("ブランドロゴ")
+        brand.setAccessibleDescription("AT-X Splitter のブランド名です")
+        t.addWidget(brand)
+        self.about_btn = QPushButton("?", self)
+        self.about_btn.setObjectName("ver")
+        self.about_btn.setFixedSize(32, 32)
+        self.about_btn.setCursor(Qt.PointingHandCursor)
+        self.about_btn.setToolTip(f"AT-X Splitter {VERSION} - About")
+        self.about_btn.setAccessibleName("バージョン情報")
+        self.about_btn.setAccessibleDescription(f"アプリケーションのバージョン情報を表示します。{VERSION}")
+        t.addWidget(self.about_btn)
+        sub = QLabel("連結録画の分割")
+        sub.setObjectName("brandSub")
+        t.addWidget(sub)
+        t.addStretch(1)
+        self.chip = StatusChip()
+        self.chip.hide()
+        t.addWidget(self.chip)
+        self.theme_btn = QPushButton("配色 ▾", self)
+        self.theme_btn.setObjectName("ver")
+        self.theme_btn.setFixedHeight(32)
+        self.theme_btn.setCursor(Qt.PointingHandCursor)
+        self.theme_btn.setIcon(theme_icon(self.theme_key, 14))
+        self.theme_btn.setIconSize(QSize(14, 14))
+        self.theme_btn.setToolTip(
+            f"テーマ（配色）: {THEMES[self.theme_key]['name']}")
+        self.theme_btn.setAccessibleName("配色を変更")
+        self.theme_btn.setAccessibleDescription("アプリケーションの配色テーマを選択します")
+        t.addWidget(self.theme_btn)
+        outer.addWidget(top)
+
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+
+        self.empty_page = EmptyPage()
+        self.stack.addWidget(self.empty_page)
+
+        self.loaded_page = QWidget()
+        self.stack.addWidget(self.loaded_page)
+        lp = QVBoxLayout(self.loaded_page)
+        lp.setContentsMargins(0, 0, 0, 0)
+        lp.setSpacing(0)
+        self.main = QWidget()
+        lp.addWidget(self.main, 1)
+        ml = QVBoxLayout(self.main)
+        ml.setContentsMargins(18, 22, 14, 22)
+        ml.setSpacing(14)
+
+        # Job tabs (画面上部のタブ)
+        self.job_list = JobTabBar()
+        ml.addWidget(self.job_list)
+
+        # file row
+        file_row = QWidget()
+        file_row.setMinimumHeight(64)
+        fr = QHBoxLayout(file_row)
+        fr.setContentsMargins(0, 0, 0, 0)
+        fr.setSpacing(26)
+        self.file_name = ElidedLabel(Qt.ElideMiddle, theme.COL["bone"])
+        self.file_name.setObjectName("fileName")
+        self.file_name.setFont(ui_font(17, QFont.Weight.Medium))
+        self.file_name.setMinimumWidth(120)
+        self.file_name.setAccessibleName("選択中のファイル名")
+        self.file_name.setAccessibleDescription("処理対象の動画ファイル名を表示しています")
+        fr.addWidget(self.file_name, 1)
+        specs = QFrame()
+        specs.setObjectName("specs")
+        sh = QHBoxLayout(specs)
+        sh.setContentsMargins(0, 0, 0, 0)
+        sh.setSpacing(0)
+        self.spec_len = self._spec("全長")
+        self.spec_n = self._spec("話数", "話")
+        self.spec_period = self._spec("1話の周期", "分")
+        self.spec_gap = self._spec("CM・間隔", "分")
+        for s in (self.spec_len, self.spec_n, self.spec_period, self.spec_gap):
+            sh.addWidget(s)
+        fr.addWidget(specs)
+        self.replace_btn = QPushButton("ファイルを差し替え")
+        self.replace_btn.setObjectName("replaceBtn")
+        self.replace_btn.setFixedHeight(30)
+        self.replace_btn.setCursor(Qt.PointingHandCursor)
+        self.replace_btn.setToolTip("別の動画ファイルに差し替えます（Ctrl+O）")
+        self.replace_btn.setAccessibleName("ファイルを差し替える")
+        self.replace_btn.setAccessibleDescription("処理対象の動画ファイルを差し替えます")
+        fr.addWidget(self.replace_btn)
+        ml.addWidget(file_row)
+
+        # timeline
+        tl = QWidget()
+        tv = QVBoxLayout(tl)
+        tv.setContentsMargins(0, 0, 0, 0)
+        tv.setSpacing(0)
+        tl_head = QHBoxLayout()
+        tl_head.setContentsMargins(0, 0, 0, 0)
+        tl_head.setSpacing(14)
+        tl_title = QLabel("話の並び")
+        tl_title.setObjectName("tlTitle")
+        tl_head.addWidget(tl_title)
+        tl_head.addStretch(1)
+        for kind, text in (("frame", "本編"), ("gap", "CM・間隔"),
+                           ("sel", "選択中の話"), ("lock", "固定"),
+                           ("exclude", "検出除外")):
+            tl_head.addSpacing(10)
+            tl_head.addWidget(Swatch(kind))
+            lab = QLabel(text)
+            lab.setObjectName("legendLabel")
+            lab.setToolTip({"frame": "本編の区間（書き出す部分）",
+                            "gap": "CMなどの間隔（書き出さない部分）",
+                            "sel": "いま選択している話",
+                            "lock": "固定した境界（右クリックで解除）",
+                            "exclude": "自動検出の対象外にした境界"
+                                       "（手動編集は可能・右クリックで解除）"}[kind])
+            tl_head.addWidget(lab)
+        tv.addLayout(tl_head)
+        tv.addSpacing(6)
+        self.strip = FilmStrip()
+        tv.addWidget(self.strip)
+        tl_foot = QHBoxLayout()
+        tl_foot.setContentsMargins(0, 0, 0, 0)
+        tl_foot.setSpacing(14)
+        self.tl_info = QWidget()
+        ti = QHBoxLayout(self.tl_info)
+        ti.setContentsMargins(0, 0, 0, 0)
+        ti.setSpacing(9)
+        self.tl_ep = QLabel("")
+        self.tl_ep.setObjectName("tlEp")
+        self.tl_ep.setFont(mono_font(10))
+        self.tl_ep.setAccessibleName("選択中の話数")
+        self.tl_start = QLabel("")
+        self.tl_start.setObjectName("tlTime")
+        self.tl_start.setFont(mono_font(11))
+        self.tl_start.setAccessibleName("開始時刻")
+        self.tl_arrow = QLabel("→")
+        self.tl_arrow.setObjectName("tlArrow")
+        self.tl_arrow.setFont(mono_font(10))
+        self.tl_end = QLabel("")
+        self.tl_end.setObjectName("tlTime")
+        self.tl_end.setFont(mono_font(11))
+        self.tl_end.setAccessibleName("終了時刻")
+        self.tl_len = QLabel("")
+        self.tl_len.setObjectName("tlLen")
+        self.tl_len.setFont(mono_font(10))
+        self.tl_len.setAccessibleName("再生時間")
+        for w in (self.tl_ep, self.tl_start, self.tl_arrow, self.tl_end):
+            ti.addWidget(w)
+        ti.addSpacing(2)
+        ti.addWidget(self.tl_len)
+        tl_foot.addWidget(self.tl_info)
+        tl_foot.addStretch(1)
+        hint = QLabel(
+            "話を選ぶと表の該当行が選択されます ／ "
+            "黄色の境界をドラッグで調整（候補へ吸着） ／ "
+            "右クリックで固定・検出除外")
+        hint.setObjectName("tlHint")
+        tl_foot.addWidget(hint)
+        tv.addSpacing(7)
+        tv.addLayout(tl_foot)
+        ml.addWidget(tl)
+
+        # body: settings | rule | cue
+        body = QWidget()
+        bh = QHBoxLayout(body)
+        bh.setContentsMargins(0, 0, 0, 0)
+        bh.setSpacing(26)
+        self.sidebar = self._build_sidebar()
+        bh.addWidget(self.sidebar)
+        rule = QFrame()
+        rule.setObjectName("themeRule")
+        rule.setFixedWidth(1)
+        bh.addWidget(rule)
+        cue = self._build_cue()
+        bh.addWidget(cue, 1)
+        ml.addWidget(body, 1)
+
+        # deck
+        self.deck = self._build_deck()
+        lp.addWidget(self.deck)
+
+        self.stack.setCurrentWidget(self.empty_page)
+
+    def _spec(self, caption, unit=""):
+        w = QWidget()
+        w.setMinimumWidth(96)
+        v = QVBoxLayout(w)
+        v.setContentsMargins(12, 0, 12, 0)
+        v.setSpacing(5)
+        c = QLabel(caption)
+        c.setObjectName("specCaption")
+        v.addWidget(c)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        val = QLabel("—")
+        val.setObjectName("specValue")
+        val.setFont(mono_font(12))
+        row.addWidget(val)
+        if unit:
+            u = QLabel(unit)
+            u.setObjectName("specUnit")
+            row.addWidget(u)
+        else:
+            u = None
+        row.addStretch(1)
+        v.addLayout(row)
+        w.value = val
+        w.unit = u
+        return w
+
+    def _field_group(self, caption, spin, unit):
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(8)
+        c = QLabel(caption)
+        c.setObjectName("fieldCaption")
+        c.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        h.addWidget(c, 0)
+        box = FieldBox(spin, unit)
+        h.addWidget(box, 1)
+        h.addStretch(1)
+        w.box = box
+        return w
+
+    def _build_sidebar(self):
+        pane = QWidget()
+        pane.setObjectName("settingsPane")
+        pane.setFixedWidth(268)
+        v = QVBoxLayout(pane)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        title = QLabel("分割の設定")
+        title.setObjectName("setTitle")
+        head.addWidget(title)
+        head.addStretch(1)
+        self.reset_link = QPushButton("周期を自動で計算")
+        self.reset_link.setObjectName("linkBtn")
+        self.reset_link.setCursor(Qt.PointingHandCursor)
+        f = ui_font(10)
+        f.setUnderline(True)
+        self.reset_link.setFont(f)
+        head.addWidget(self.reset_link)
+        v.addLayout(head)
+        v.addSpacing(9)
+        rule = QFrame()
+        rule.setObjectName("themeRule")
+        rule.setFixedHeight(1)
+        v.addWidget(rule)
+        v.addSpacing(12)
+
+        self.period = QDoubleSpinBox()
+        self.period.setRange(10, 90)
+        self.period.setDecimals(2)
+        self.period.setSingleStep(0.5)
+        self.period.setValue(30.0)
+        self.length = QDoubleSpinBox()
+        self.length.setRange(10, 60)
+        self.length.setDecimals(2)
+        self.length.setSingleStep(0.25)
+        self.length.setValue(24.0)
+        self.skip = QDoubleSpinBox()
+        self.skip.setRange(0, 30)
+        self.skip.setDecimals(1)
+        self.skip.setSingleStep(0.5)
+        self.skip.setValue(2.0)
+        self.preview_spin = QSpinBox()
+        self.preview_spin.setRange(1, 30)
+        self.preview_spin.setValue(5)
+
+        self.period.setToolTip("CMを含めた1話あたりの長さ（分）。自動で計算した値から調整します。")
+        self.period.setAccessibleName("1話の周期")
+        self.period.setAccessibleDescription("CMを含めた1話あたりの長さを指定します（分単位）")
+        self.length.setToolTip("本編1話の長さ（分）。境界の基準になります。")
+        self.length.setAccessibleName("本編の長さ")
+        self.length.setAccessibleDescription("本編の各話の長さを指定します（分単位）")
+        self.skip.setToolTip("1話目の先頭にあるCMを、書き出しの起点から差し引く秒数。")
+        self.skip.setAccessibleName("先頭スキップ")
+        self.skip.setAccessibleDescription("1話目の先頭にあるCMの長さを、書き出しの起点から差し引く秒数")
+        self.preview_spin.setToolTip("▶を押したときのプレビューで、前後に何秒見るか。")
+        self.preview_spin.setAccessibleName("プレビュー前後")
+        self.preview_spin.setAccessibleDescription("プレビュー時に前後に何秒見るかを指定します（秒単位）")
+
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(12)
+        grid.addWidget(self._field_group("1話の周期", self.period, "分"), 0, 0)
+        grid.addWidget(self._field_group("本編の長さ", self.length, "分"), 0, 1)
+        grid.addWidget(self._field_group("先頭スキップ", self.skip, "秒"), 1, 0)
+        grid.addWidget(self._field_group("プレビュー前後", self.preview_spin, "秒"), 1, 1)
+        v.addLayout(grid)
+        v.addSpacing(14)
+
+        self.noover = AmberCheck("既存ファイルは上書きしない")
+        self.noover.setChecked(True)
+        self.noover.setAccessibleName("既存ファイルは上書きしない")
+        self.noover.setAccessibleDescription("分割先に既存ファイルがある場合は上書きしません")
+        self.autosnap = AmberCheck("読み込み後・長尺変更後に自動補正する")
+        self.autosnap.setChecked(True)
+        self.autosnap.setAccessibleName("読み込み後・長尺変更後に自動補正する")
+        self.autosnap.setAccessibleDescription(
+            "ファイルを読み込んだ後と長尺設定を変更した後に、境界を自動的に補正します")
+        v.addWidget(self.noover)
+        v.addSpacing(8)
+        v.addWidget(self.autosnap)
+        v.addSpacing(15)
+
+        self.snap_btn = QPushButton("境界を自動で補正")
+        self.snap_btn.setObjectName("snapBtn")
+        self.snap_btn.setFixedHeight(36)
+        self.snap_btn.setCursor(Qt.PointingHandCursor)
+        self.snap_btn.setIcon(make_icon("snap", theme.COL["mute"]))
+        self.snap_btn.setIconSize(QSize(14, 14))
+        self.snap_btn.setToolTip(
+            "黒フレーム・無音・音声変化・場面転換から各話の切れ目を探します（Ctrl+R）")
+        self.snap_btn.setAccessibleName("境界を自動で補正")
+        self.snap_btn.setAccessibleDescription(
+            "黒フレーム・無音・音声変化・場面転換から各話の切れ目を自動的に検出します")
+        v.addWidget(self.snap_btn)
+        v.addSpacing(7)
+        note = QLabel("黒・無音・音の変化・場面転換から、各話の切れ目を探します。")
+        note.setObjectName("snapNote")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        v.addSpacing(8)
+        # AT-Xロゴ検出。独立した処理で、終了しても境界位置は変わらない。
+        # 検出結果は候補の根拠（吸着理由）としてだけ使われる。
+        self.logo_btn = QPushButton("AT-Xロゴを検出")
+        self.logo_btn.setObjectName("reverifyBtn")
+        self.logo_btn.setFixedHeight(32)
+        self.logo_btn.setCursor(Qt.PointingHandCursor)
+        self.logo_btn.setToolTip(
+            "動画全体（指定範囲がある場合はその範囲）を低負荷で走査し、"
+            "AT-Xロゴの出現を各話の開始境界へ対応付けます。"
+            "検出結果は境界候補・探索中心として使われ、固定・除外・"
+            "手動の境界やロゴだけでは位置を確定しません。")
+        self.logo_btn.setAccessibleName("AT-Xロゴを検出")
+        self.logo_btn.setAccessibleDescription(
+            "動画全体をAT-Xロゴの画像照合で調べ、出現を各話の開始境界へ"
+            "対応付けます。検出結果は境界候補として使われます")
+        v.addWidget(self.logo_btn)
+        v.addSpacing(7)
+        # 開始位置がロゴで確定している作品では、終了位置は本編の長さから
+        # 決まることが多い。終了だけ大きく外れた話を一括で揃える。
+        self.align_ends_btn = QPushButton("終了位置を揃える")
+        self.align_ends_btn.setObjectName("reverifyBtn")
+        self.align_ends_btn.setFixedHeight(32)
+        self.align_ends_btn.setCursor(Qt.PointingHandCursor)
+        self.align_ends_btn.setToolTip(
+            "各話の終了位置を、開始位置＋本編の長さ−2秒に揃えます"
+            "（本編24分なら23分58秒）。固定・除外した終了位置は"
+            "変更しません。特別MVなどで実際に長い話も短くなるため、"
+            "適用前に変更内容を確認します。")
+        self.align_ends_btn.setAccessibleName("終了位置を揃える")
+        self.align_ends_btn.setAccessibleDescription(
+            "各話の終了位置を開始位置と本編の長さから計算して揃えます")
+        v.addWidget(self.align_ends_btn)
+        v.addSpacing(10)
+        # 指定範囲スキャン。範囲内の既存境界だけを検出対象にし、範囲外の
+        # 境界・手動編集・固定・除外状態には触れない。範囲はJob単位で保持し、
+        # ルーラーのドラッグからも指定できる。
+        self.range_check = AmberCheck("検出範囲を指定")
+        self.range_check.setToolTip(
+            "オンにすると、指定した時間範囲内の境界だけを自動補正します。"
+            "範囲外の境界は変更しません。タイムラインのルーラーを"
+            "ドラッグして指定することもできます。")
+        self.range_check.setAccessibleName("検出範囲を指定")
+        self.range_check.setAccessibleDescription(
+            "自動補正の対象を開始・終了時刻で指定した範囲内に限定します")
+        v.addWidget(self.range_check)
+        v.addSpacing(6)
+        range_row = QWidget()
+        rl = QHBoxLayout(range_row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(5)
+        start_cap = QLabel("開始")
+        start_cap.setObjectName("fieldCaption")
+        self.range_start_edit = QLineEdit()
+        self.range_start_edit.setPlaceholderText("30:00")
+        self.range_start_edit.setFixedWidth(62)
+        self.range_start_edit.setAlignment(Qt.AlignCenter)
+        self.range_start_edit.setToolTip("検出を開始する時刻（例: 30:00）")
+        self.range_start_edit.setAccessibleName("検出範囲の開始時刻")
+        dash = QLabel("–")
+        dash.setObjectName("fieldCaption")
+        end_cap = QLabel("終了")
+        end_cap.setObjectName("fieldCaption")
+        self.range_end_edit = QLineEdit()
+        self.range_end_edit.setPlaceholderText("45:00")
+        self.range_end_edit.setFixedWidth(62)
+        self.range_end_edit.setAlignment(Qt.AlignCenter)
+        self.range_end_edit.setToolTip("検出を終了する時刻（例: 45:00）")
+        self.range_end_edit.setAccessibleName("検出範囲の終了時刻")
+        self.range_clear_btn = QPushButton("全体")
+        self.range_clear_btn.setObjectName("linkBtn")
+        self.range_clear_btn.setCursor(Qt.PointingHandCursor)
+        self.range_clear_btn.setFixedHeight(24)
+        self.range_clear_btn.setToolTip(
+            "範囲指定を解除して、従来どおり動画全体を対象に戻します")
+        self.range_clear_btn.setAccessibleName("検出範囲の指定を解除")
+        for w in (start_cap, self.range_start_edit, dash, end_cap,
+                  self.range_end_edit, self.range_clear_btn):
+            rl.addWidget(w)
+        rl.addStretch(1)
+        v.addWidget(range_row)
+        self.range_note = QLabel(
+            "範囲内の境界だけを検出します。範囲外・固定・除外の境界は"
+            "変更しません。")
+        self.range_note.setObjectName("snapNote")
+        self.range_note.setWordWrap(True)
+        v.addWidget(self.range_note)
+        v.addSpacing(8)
+        # Phase 2: 要確認と判定された話だけを、手動で局所再検証する。
+        self.reverify_btn = QPushButton("要確認の区間を再検証")
+        self.reverify_btn.setObjectName("reverifyBtn")
+        self.reverify_btn.setFixedHeight(32)
+        self.reverify_btn.setCursor(Qt.PointingHandCursor)
+        self.reverify_btn.setToolTip(
+            "異常判定で「要確認」になった話を選び、その区間だけ境界候補を"
+            "集め直して比較します。結果は確認してから適用できます。")
+        self.reverify_btn.setAccessibleName("要確認の区間を再検証")
+        self.reverify_btn.setAccessibleDescription(
+            "異常判定で要確認になった話の境界候補を収集し直し、"
+            "現在の境界と比較します。適用前に結果を確認できます")
+        self.reverify_btn.hide()
+        v.addWidget(self.reverify_btn)
+        self.reverify_result_btn = QPushButton("再検証結果を確認")
+        self.reverify_result_btn.setObjectName("reverifyReviewBtn")
+        self.reverify_result_btn.setFixedHeight(32)
+        self.reverify_result_btn.setCursor(Qt.PointingHandCursor)
+        self.reverify_result_btn.setToolTip(
+            "局所再検証の候補と現在の境界を比較し、適用するか選びます")
+        self.reverify_result_btn.setAccessibleName("再検証結果を確認")
+        self.reverify_result_btn.setAccessibleDescription(
+            "局所再検証の結果を確認し、問題なければ境界へ適用します")
+        self.reverify_result_btn.hide()
+        v.addWidget(self.reverify_result_btn)
+        v.addStretch(1)
+
+        sep = QFrame()
+        sep.setObjectName("finishRule")
+        sep.setFixedHeight(1)
+        v.addWidget(sep)
+        v.addSpacing(14)
+        ft = QLabel("仕上げ")
+        ft.setObjectName("finishTitle")
+        v.addWidget(ft)
+        v.addSpacing(7)
+        ftext = QLabel("全ジョブの全話を書き出せたら、分割ファイルを録画フォルダへ移し、元動画をゴミ箱に入れます。")
+        ftext.setObjectName("finishText")
+        ftext.setWordWrap(True)
+        v.addWidget(ftext)
+        v.addSpacing(10)
+        self.cleanup_btn = QPushButton("元動画を移動して削除")
+        self.cleanup_btn.setObjectName("cleanupBtn")
+        self.cleanup_btn.setFixedHeight(32)
+        self.cleanup_btn.setEnabled(False)
+        self.cleanup_btn.setCursor(Qt.PointingHandCursor)
+        self.cleanup_btn.setToolTip("全ジョブの分割が終わったあと、分割ファイルを録画フォルダへ移し、"
+                                    "元動画をゴミ箱へ入れます。")
+        self.cleanup_btn.setAccessibleName("元動画を移動して削除")
+        self.cleanup_btn.setAccessibleDescription("全ジョブの分割が完了した後、分割ファイルを録画フォルダへ移し、元動画をゴミ箱へ削除します")
+        v.addWidget(self.cleanup_btn)
+        v.addSpacing(7)
+        self.cleanup_note = QLabel("全話の分割後に使えます")
+        self.cleanup_note.setObjectName("cleanupNote")
+        v.addWidget(self.cleanup_note)
+        return pane
+
+    def _build_cue(self):
+        cue = QWidget()
+        v = QVBoxLayout(cue)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        t = QLabel("カット一覧")
+        t.setObjectName("cueTitle")
+        head.addWidget(t)
+        head.addStretch(1)
+        self.cue_count = QLabel("")
+        self.cue_count.setObjectName("cueCount")
+        head.addWidget(self.cue_count)
+        v.addLayout(head)
+        v.addSpacing(8)
+
+        self.pending_bar = QFrame()
+        self.pending_bar.setObjectName("pendingBar")
+        self.pending_bar.setFixedHeight(34)
+        self.pending_bar.hide()
+        ph = QHBoxLayout(self.pending_bar)
+        ph.setContentsMargins(10, 0, 8, 0)
+        ph.setSpacing(10)
+        self.pending_text = QLabel("")
+        self.pending_text.setObjectName("pendingText")
+        ph.addWidget(self.pending_text)
+        ph.addStretch(1)
+        self.apply_btn = QPushButton("以降の話に反映")
+        self.apply_btn.setObjectName("applyBtn")
+        self.apply_btn.setFixedHeight(24)
+        self.apply_btn.setCursor(Qt.PointingHandCursor)
+        ph.addWidget(self.apply_btn)
+        v.addWidget(self.pending_bar)
+        self.pending_gap = QWidget()
+        self.pending_gap.setFixedHeight(0)
+        v.addWidget(self.pending_gap)
+
+        self.table = CueTable(0, 7)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
+        self.table.setFocusPolicy(Qt.StrongFocus)
+        self.table.setWordWrap(False)
+        self.table.setAlternatingRowColors(False)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.table.setAccessibleName("カット一覧テーブル")
+        self.table.setAccessibleDescription("分割される各話の境界情報と出力ファイル名を編集します")
+        self.header = CheckHeader(self.table)
+        self.table.setHorizontalHeader(self.header)
+        self.header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.header.setStretchLastSection(False)
+        self.header.setFixedHeight(32)
+        labels = ["", "話数", "出力ファイル名", "開始", "終了", "長さ", "長尺"]
+        tips = {
+            self.C_CHK: "分割に含める話を選ぶ。ヘッダーを押すと全選択 / 全解除。",
+            self.C_EP: "元ファイルの放送順の話数（E01, E02…）。",
+            self.C_NAME: "書き出すファイル名。出力先フォルダの中に作られます。",
+            self.C_S: "書き出しの開始位置。ダブルクリックで修正、▶で前後にプレビュー。",
+            self.C_E: "書き出しの終了位置。ダブルクリックで修正、▶で前後にプレビュー。",
+            self.C_LEN: "この話の長さ。",
+            self.C_LONG: "本編が通常の2倍ある話（例: 24分→48分）。",
+        }
+        for i, text in enumerate(labels):
+            item = QTableWidgetItem(text)
+            item.setToolTip(tips.get(i, ""))
+            if i == self.C_LONG:
+                item.setTextAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
+            self.table.setHorizontalHeaderItem(i, item)
+        for c, w in ((self.C_CHK, 34), (self.C_EP, 48), (self.C_S, 150),
+                     (self.C_E, 150), (self.C_LEN, 78), (self.C_LONG, 46)):
+            self.header.setSectionResizeMode(c, QHeaderView.Fixed)
+            self.table.setColumnWidth(c, w)
+        self.header.setSectionResizeMode(self.C_NAME, QHeaderView.Stretch)
+        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.time_delegate = TimeDelegate(self.table)
+        self.table.setItemDelegateForColumn(self.C_S, self.time_delegate)
+        self.table.setItemDelegateForColumn(self.C_E, self.time_delegate)
+        v.addWidget(self.table, 1)
+        v.addSpacing(8)
+        # 開始位置のサムネイルはテーブルの行には埋め込まず、下部に別領域で置く。
+        # 取得は非同期なので、NASが遅くても一覧の操作を止めない。
+        self.thumbs = StartThumbnailStrip()
+        self.thumbs.episode_clicked.connect(self.select_row)
+        self.thumbs.logo_assessed.connect(self.on_thumbnail_logo_assessed)
+        v.addWidget(self.thumbs)
+        return cue
+
+    def _build_deck(self):
+        deck = QFrame()
+        deck.setObjectName("deck")
+        deck.setFixedHeight(58)
+        dv = QVBoxLayout(deck)
+        dv.setContentsMargins(0, 0, 0, 0)
+        dv.setSpacing(0)
+        self.progress = QProgressBar()
+        self.progress.setObjectName("deckProgress")
+        self.progress.setRange(0, 100)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(2)
+        self.progress.hide()
+        dv.addWidget(self.progress)
+        row = QWidget()
+        rh = QHBoxLayout(row)
+        rh.setContentsMargins(22, 0, 22, 0)
+        rh.setSpacing(9)
+        self.status_dot = Dot("ok")
+        rh.addWidget(self.status_dot)
+        self.status_text = ElidedLabel(Qt.ElideRight, theme.COL["dim"])
+        self.status_text.setObjectName("statusText")
+        self.status_text.setFont(ui_font(11))
+        self.status_text.setAccessibleName("ステータスメッセージ")
+        self.status_text.setAccessibleDescription("操作の進行状況を表示します")
+        rh.addWidget(self.status_text)
+        self.status_meta = QLabel("")
+        self.status_meta.setObjectName("statusMeta")
+        self.status_meta.setAccessibleName("ステータスメタ情報")
+        rh.addWidget(self.status_meta)
+        rh.addStretch(1)
+        self.open_btn = QPushButton("出力フォルダを開く")
+        self.open_btn.setObjectName("openBtn")
+        self.open_btn.setFixedHeight(32)
+        self.open_btn.setCursor(Qt.PointingHandCursor)
+        self.open_btn.setToolTip("分割ファイルが保存されるフォルダを開きます")
+        self.open_btn.setAccessibleName("出力フォルダを開く")
+        self.open_btn.setAccessibleDescription("分割されたファイルが保存されたフォルダを開きます")
+        rh.addWidget(self.open_btn)
+        self.split_btn = QPushButton("選択した話を分割")
+        self.split_btn.setObjectName("splitBtn")
+        self.split_btn.setFixedHeight(36)
+        self.split_btn.setCursor(Qt.PointingHandCursor)
+        self.split_btn.setProperty("role", "primary")
+        self.split_btn.setToolTip("チェックした話だけを書き出します（Ctrl+S）")
+        self.split_btn.setAccessibleName("選択した話を分割")
+        self.split_btn.setAccessibleDescription("チェックした話だけを分割して書き出します")
+        rh.addWidget(self.split_btn)
+        dv.addWidget(row, 1)
+        self._set_progress_visible(False)
+        return deck
+
+    # ---------- wiring ----------
+    def _wire(self):
+        self.empty_page.card.clicked.connect(self.choose_file)
+        self.empty_page.card.choose_btn.clicked.connect(self.choose_file)
+        self.replace_btn.clicked.connect(self.choose_file)
+        self.period.valueChanged.connect(self.on_settings)
+        self.length.valueChanged.connect(self.on_settings)
+        self.skip.valueChanged.connect(self.on_settings)
+        self.preview_spin.valueChanged.connect(lambda _v: None)
+        self.reset_link.clicked.connect(self.reset_period)
+        self.snap_btn.clicked.connect(self.snap)
+        self.logo_btn.clicked.connect(self.logo_scan)
+        self.align_ends_btn.clicked.connect(self.align_episode_ends)
+        self.reverify_btn.clicked.connect(self._open_reverify_menu)
+        self.reverify_result_btn.clicked.connect(
+            self._show_reverify_plan_dialog)
+        self.split_btn.clicked.connect(self.toggle_run)
+        self.open_btn.clicked.connect(self.open_dir)
+        self.cleanup_btn.clicked.connect(self.move_and_delete)
+        self.apply_btn.clicked.connect(self.apply_pending)
+        self.table.itemChanged.connect(self.on_item_changed)
+        self.table.itemSelectionChanged.connect(self.on_selection_changed)
+        self.strip.row_selected.connect(self.select_row)
+        self.strip.boundary_moved.connect(self.on_boundary_moved)
+        self.strip.boundary_lock_toggled.connect(self.toggle_boundary_lock)
+        self.strip.boundary_exclusion_toggled.connect(
+            self.toggle_boundary_exclusion)
+        self.strip.boundary_drag_refused.connect(self.on_boundary_drag_refused)
+        self.strip.range_selected.connect(self._on_strip_range_selected)
+        self.strip.range_cleared.connect(self.clear_scan_range)
+        self.range_check.toggled.connect(self._on_range_toggled)
+        self.range_start_edit.editingFinished.connect(
+            self._on_range_edited)
+        self.range_end_edit.editingFinished.connect(
+            self._on_range_edited)
+        self.range_clear_btn.clicked.connect(self.clear_scan_range)
+        self.header.toggle_all.connect(self.set_all_checked)
+        self.time_delegate.preview_requested.connect(self.preview)
+        self.about_btn.clicked.connect(self.show_about)
+        self.theme_btn.clicked.connect(self._open_theme_menu)
+        # Job tabs: クリックで選択したJobへ切り替える
+        self.job_list.tab_clicked.connect(self._on_job_tab_clicked)
+
+    # ---------- shortcuts ----------
+    def _setup_shortcuts(self):
+        sc = QShortcut(QKeySequence("Ctrl+O"), self)
+        sc.activated.connect(self.choose_file)
+
+        sc = QShortcut(QKeySequence("Ctrl+R"), self)
+        sc.activated.connect(self.snap)
+
+        sc = QShortcut(QKeySequence("Ctrl+S"), self)
+        sc.activated.connect(self.toggle_run)
+
+        sc = QShortcut(QKeySequence("Escape"), self)
+        sc.activated.connect(self._cancel_operation)
