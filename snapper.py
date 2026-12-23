@@ -31,6 +31,7 @@ from boundary_analysis import (
     candidate_prior,
     score_boundary_candidate,
     strong_end_rescue_candidate,
+    strong_long_end_candidate,
 )
 from boundary_candidates import BoundaryCandidate
 from boundary_logic import (
@@ -1110,7 +1111,7 @@ class Snapper(QThread):
         rescue = None
         if col == 4 and self._current_row != self._last_row:
             rescue = strong_end_rescue_candidate(
-                [c for _s, c in ranked],
+                cands,
                 exp,
                 p.evidence(existing) if existing is not None else 0.0,
                 p)
@@ -1129,6 +1130,14 @@ class Snapper(QThread):
                 pass
             else:
                 rescue = None
+        if col == 4 and self._current_row in self.long_rows:
+            long_cand = strong_long_end_candidate(
+                cands, exp,
+                self.logo_expected.get((self._current_row + 1, 3)), p)
+            if long_cand is not None and long_cand is not best:
+                best = long_cand
+                best_score = self._score_candidate(best, exp, col, prev_end)
+                rescue = long_cand
 
         # ごく僅かな揺れでは既存値を動かさない。
         if existing is not None and abs(best.pos - existing.pos) <= p.existing_match_tol:
@@ -1417,7 +1426,12 @@ class Snapper(QThread):
         p = self.profile
         self._near_evidence = False
         self._search_attempts = []
-        windows = p.windows if col == 3 else p.windows[:2]
+        if col == 4 and self._current_row in self.long_rows:
+            # 長尺終了は通常話2倍の予測から大きく外れることがあるため、
+            # 最初から広い窓で比較する（狭い窓のCM暗転で打ち切らない）。
+            windows = (720.0,)
+        else:
+            windows = p.windows if col == 3 else p.windows[:2]
         last_end = (col == 4 and self._current_row == self._last_row)
         for w in windows:
             lo, hi = exp - w, exp + w

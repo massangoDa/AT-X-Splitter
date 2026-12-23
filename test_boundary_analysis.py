@@ -16,6 +16,7 @@ from boundary_analysis import (
     make_reverify_profile,
     score_boundary_candidate,
     strong_end_rescue_candidate,
+    strong_long_end_candidate,
 )
 from boundary_candidates import BoundaryCandidate
 from time_utils import fmt, parse
@@ -80,6 +81,14 @@ class BoundaryAnalysisTests(unittest.TestCase):
         far = BoundaryCandidate(pos=16000.0, black=1.0)
         self.assertIsNone(strong_end_rescue_candidate(
             [far], 15839.85, 0.0, profile))
+
+    def test_strong_long_end_candidate(self):
+        profile = SnapperProfile()
+        cm_break = BoundaryCandidate(pos=2882.446, black=1.0, silence=0.06)
+        actual = BoundaryCandidate(pos=3480.446, black=1.0, silence=1.0)
+        got = strong_long_end_candidate(
+            [cm_break, actual], 2878.05, 3602.8, profile)
+        self.assertIs(got, actual)
 
     def test_auto_long_only_first_and_last(self):
         self.assertTrue(auto_long_allowed(0, 12))

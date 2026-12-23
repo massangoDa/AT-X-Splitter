@@ -1496,6 +1496,9 @@ class FilmStrip(QWidget):
                 p.setPen(QPen(qcol("faint", 210), 1.1, Qt.DashDotLine))
             elif hovered:
                 p.setPen(QPen(qcol("bone", 230), 1.2, Qt.DashLine))
+            elif col == 4:
+                # 終了境界は左右キー・ドラッグの主対象なので実線で出す。
+                p.setPen(QPen(qcol("amber"), 1.6, Qt.SolidLine))
             else:
                 p.setPen(QPen(qcol("amber", 185), 1, Qt.DashLine))
             p.drawLine(QPointF(x, film.top()), QPointF(x, film.bottom()))

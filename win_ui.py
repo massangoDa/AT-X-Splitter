@@ -768,10 +768,8 @@ class WinUiMixin:
             return
         if self.table.state() == QAbstractItemView.EditingState:
             return
-        # タイムライン自体にフォーカスがある場合はFilmStrip側で処理する
-        # ため、ショートカットと二重に動かさない。
-        if focus is self.strip:
-            return
+        # QShortcutはFilmStripのkeyPressEventより先にキーを取るため、
+        # タイムラインにフォーカスがある場合もここで直接動かす。
         if not self.current_job.src:
             return
         self.strip.set_selected(self.selected_row)

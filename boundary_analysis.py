@@ -305,6 +305,32 @@ def strong_end_rescue_candidate(candidates, exp, existing_evidence, profile,
         profile.evidence(c), -abs(float(c.pos) - float(exp))))
 
 
+def strong_long_end_candidate(candidates, exp, next_start, profile):
+    """長尺話の終了を、予測より後ろの強い候補から拾う。
+
+    長尺は「通常話の2倍」とは限らない（1時間枠で本編58分など）。
+    予測位置近くのCM暗転を採用してしまうため、次話開始の30秒前までに
+    黒+無音で証拠70以上の候補があれば、最も強いものを返す。
+    """
+    if next_start is None:
+        return None
+    pool = []
+    for cand in candidates or ():
+        if cand.existing or cand.manual or cand.duration:
+            continue
+        if not (float(exp) + 120.0 < float(cand.pos)
+                <= float(next_start) - 30.0):
+            continue
+        if cand.black <= 0.0 or cand.silence <= 0.0:
+            continue
+        if profile.evidence(cand) < profile.strong_evidence_min:
+            continue
+        pool.append(cand)
+    if not pool:
+        return None
+    return max(pool, key=lambda c: (profile.evidence(c), float(c.pos)))
+
+
 @dataclass
 class CandidateDiagnostic:
     """1つの候補について記録する診断情報（UIには表示しない）。"""
