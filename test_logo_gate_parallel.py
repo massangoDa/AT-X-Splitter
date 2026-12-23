@@ -3,7 +3,7 @@
 
 プロジェクト直下で
     python3 -m unittest test_logo_gate_parallel -v
-で実行する。atx.py は PySide6 を import するため、
+で実行する。logo_threads.py は PySide6 を import するため、
 LogoScanThread._run_logo_gate だけを AST で取り出して実行する。
 ゲート補助関数は logo_mapping.py から直接 import する。
 実動画・参照画像は不要（検出器は差し替える）。
@@ -29,12 +29,12 @@ from logo_detection import (LogoDetector, ThumbnailLogoResult,
 
 def load_atx_parts():
     here = Path(__file__).resolve().parent
-    for candidate in (here / "atx.py", Path.cwd() / "atx.py"):
+    for candidate in (here / "logo_threads.py", Path.cwd() / "logo_threads.py"):
         if candidate.exists():
             source = candidate.read_text(encoding="utf-8")
             break
     else:
-        raise FileNotFoundError("atx.py が見つかりません")
+        raise FileNotFoundError("logo_threads.py が見つかりません")
     tree = ast.parse(source)
     gate_method = None
     for node in tree.body:
@@ -67,7 +67,7 @@ def load_atx_parts():
         "_thumbnail_gate_hint": _thumbnail_gate_hint,
     }
     exec(compile(ast.Module(body=[gate_method], type_ignores=[]),
-                 "atx.py (extracted)", "exec"), namespace)
+                 "logo_threads.py (extracted)", "exec"), namespace)
     return namespace
 
 
