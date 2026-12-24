@@ -968,6 +968,8 @@ class WinCorrectionMixin:
         self._logo_auto = bool(auto)
         self._logo_snap_e = float(snap_e or 0.0)
         self._logo_started_at = time.monotonic()
+        self._logo_last_label = "開始しています"
+        self._logo_last_pct = 0
         self.logo_scanning = True
         # Job単位の自動検出状態。結果・失敗のどちらでも「検出済み」として
         # 扱い、同じ動画を自動補正のたびに再スキャンしない。
@@ -995,10 +997,20 @@ class WinCorrectionMixin:
                 self.set_status("AT-Xロゴを検出しています…", "0%", "ok")
         self._update_lock()
         self.update_chip()
+        # 進捗が次の完了まで動かない間も、経過時間で生きていることが
+        # 分かるようにする（窓確認や全体走査の1区画は数十秒かかる）。
+        if self._logo_progress_timer is None:
+            self._logo_progress_timer = QTimer(self)
+            self._logo_progress_timer.setInterval(1000)
+            self._logo_progress_timer.timeout.connect(
+                self._tick_logo_progress)
+        self._logo_progress_timer.start()
         try:
             thread.start()
         except Exception as ex:  # noqa: BLE001
             self.logo_scanning = False
+            if self._logo_progress_timer is not None:
+                self._logo_progress_timer.stop()
             self.logo_thread = None
             self._logo_job = None
             self._logo_auto = False
@@ -1058,8 +1070,21 @@ class WinCorrectionMixin:
         total = max(total, 1)
         pct = int(round(100.0 * min(max(int(done), 0), total) / total))
         job.progress = pct
+        self._logo_last_label = str(label)
+        self._logo_last_pct = pct
         if job is not self.current_job:
             return
+        self._render_logo_status()
+
+    def _render_logo_status(self):
+        """直近の進捗と経過時間をステータスへ表示する。"""
+        pct = self._logo_last_pct
+        label = self._logo_last_label
+        elapsed = 0.0
+        if self._logo_started_at:
+            elapsed = max(0.0, time.monotonic() - self._logo_started_at)
+        if elapsed >= 3.0:
+            label = f"{label}・経過{int(elapsed)}秒"
         self.progress.setValue(pct)
         if self._logo_auto:
             text = f"AT-Xロゴを検出しています…（自動補正の準備・{label}）"
@@ -1067,6 +1092,15 @@ class WinCorrectionMixin:
             text = f"AT-Xロゴを検出しています…（{label}）"
         self.set_status(text, f"{pct}%", "ok")
         self.update_chip()
+
+    def _tick_logo_progress(self):
+        """進捗が動かない間も経過時間だけを更新する。"""
+        if not self.logo_scanning:
+            if self._logo_progress_timer is not None:
+                self._logo_progress_timer.stop()
+            return
+        if self._logo_job is not None and self._logo_job is self.current_job:
+            self._render_logo_status()
 
     def on_logo_result(self, results, count):
         """検出結果を候補へ反映する（境界位置は変更しない）。"""
@@ -1371,6 +1405,8 @@ class WinCorrectionMixin:
                 float(stats.get("scan_seconds", 0.0)),
                 float(stats.get("refine_seconds", 0.0)))
         self.logo_scanning = False
+        if self._logo_progress_timer is not None:
+            self._logo_progress_timer.stop()
         self.logo_thread = None
         self._logo_job = None
         self._logo_auto = False

@@ -84,6 +84,9 @@ class Win(
         self._logo_auto = False        # 実行中のロゴ検出が自動補正用か
         self._logo_snap_e = 0.0        # 自動補正へ引き継ぐ本編1話の長さ
         self._logo_started_at = 0.0    # ロゴ検出の開始時刻（処理時間の記録用）
+        self._logo_last_label = ""     # 直近のロゴ検出進捗ラベル
+        self._logo_last_pct = 0        # 直近のロゴ検出進捗（%）
+        self._logo_progress_timer = None  # 経過時間表示の更新タイマー
         # 自動ロゴ検出を中止したとき、後続の自動Snapperを開始しないための
         # 対象Job。ロゴ検出だけを止めてSnapperへ進むと「補正の中止」に
         # ならないため、自動補正全体を止める目印として使う。

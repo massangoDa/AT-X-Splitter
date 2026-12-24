@@ -138,6 +138,9 @@ class LogoScanThread(QThread):
         def cancelled():
             return abort.is_set() or self.isInterruptionRequested()
 
+        # 最初の窓確認が終わるまで無表示にしない。準備と窓確認の
+        # 開始を先に知らせる（進捗は完了数なので0のまま）。
+        self.progress.emit(0, max(1, len(windows)), "準備中")
         # 共有キャッシュ（参照画像・ジオメトリ・粗走査マッチャ）を
         # 先に温める。失敗してもワーカー側で個別に初期化される。
         prepare = getattr(det, "prepare_parallel", None)
@@ -184,6 +187,7 @@ class LogoScanThread(QThread):
             if not tasks:
                 return results
             done = int(offset)
+            self.progress.emit(done, total, f"{label} {done}/{total}")
             with concurrent.futures.ThreadPoolExecutor(
                     max_workers=min(workers, len(tasks)),
                     thread_name_prefix="logo-gate") as pool:
