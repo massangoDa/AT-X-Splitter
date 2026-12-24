@@ -232,6 +232,40 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
     return hypotheses
 
 
+def confirmed_logo_starts(hypotheses, bound_keys=None, protected=()):
+    """Snapper解析を省略してよい開始境界を返す。
+
+    強いロゴが対応付き、推定開始がロゴ終了の0.5〜5秒後にある開始だけ。
+    ロゴが無い・弱い・対応が曖昧な開始は含めず、従来どおりSnapperで探す。
+    E01開始は設定値優先のため対象外。
+    """
+    protected = set(protected or ())
+    out = {}
+    for key, hyp in (hypotheses or {}).items():
+        try:
+            row, col = int(key[0]), int(key[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if row <= 0 or col != COL_START:
+            continue
+        if bound_keys is not None and key not in bound_keys:
+            continue
+        if key in protected:
+            continue
+        try:
+            pos = float(hyp.get("position"))
+            logo_end = float(hyp.get("logo_end"))
+            conf = float(hyp.get("confidence") or 0.0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if conf < 0.65:
+            continue
+        if not (0.5 <= pos - logo_end <= 5.0):
+            continue
+        out[key] = pos
+    return out
+
+
 def logo_scan_windows(job, before=LOGO_SCAN_BEFORE, after=LOGO_SCAN_AFTER,
                       *, skip_first=False):
     """ロゴを探す窓を作る。

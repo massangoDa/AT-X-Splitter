@@ -70,7 +70,7 @@ class Snapper(QThread):
                  collect_only=False, episode_len=0.0, excluded=None,
                  scan_range=None, logo_candidates=None,
                  thumbnail_support=None, logo_expected=None,
-                 long_rows=None):
+                 long_rows=None, confirmed_starts=None):
         super().__init__()
         self.src, self.bounds, self.dur = src, bounds, dur   # bounds=[(row, col, t)] 行順・開始→終了
         # 検出条件はプロファイル単位で保持する。未指定なら既定値を使う。
@@ -102,6 +102,11 @@ class Snapper(QThread):
         self.episode_len = float(episode_len or 0.0)
         # 長尺と分かっている行。終了が通常話の長さで確定したら棄却する。
         self.long_rows = {int(r) for r in (long_rows or ())}
+        # 強いロゴで確定した開始境界。黒・無音解析を省略し、その位置を
+        # そのまま採用する。ロゴが無い開始はここに入らず通常解析する。
+        self.confirmed_starts = {
+            key: float(pos) for key, pos in (confirmed_starts or {}).items()
+            if pos is not None}
         # 部分再検証（長尺変更後の「変更した話以降」）では、先頭境界の
         # 直前の確定位置を prev_end として渡す。None なら先頭から全区間。
         self.initial_prev_end = prev_end
@@ -1879,6 +1884,10 @@ class Snapper(QThread):
                     best = t
                     source = "manual" if key in self.manual else "locked"
                     reason = "protected"
+                elif key in self.confirmed_starts:
+                    best = self.confirmed_starts[key]
+                    source = "logo_confirmed"
+                    reason = "strong_logo_skip_snapper"
                 else:
                     best = self.find(exp, col, prev_end)
                     source = self._find_source or "custom"
@@ -1955,7 +1964,8 @@ class Snapper(QThread):
                         self.corrections.append((row, col, best - t))
                     # 確定した境界だけを即座に通知する（未確定値は送らない）。
                     self.boundary.emit(row, col, best)
-                if key not in self.manual and key not in self.locked:
+                if (key not in self.manual and key not in self.locked
+                        and key not in self.confirmed_starts):
                     # 解析済みの境界について、実際に見つかった候補を公開する。
                     # 手動・固定境界は以前の候補をそのまま残す（上書きしない）。
                     self.boundary_candidates.emit(

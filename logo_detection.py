@@ -886,6 +886,17 @@ def _run(cmd: Sequence[str], timeout: float, cancel_check=None) -> bytes:
     return out
 
 
+_GPU_DECODE_DISABLED = False
+
+
+def _gpu_decode_enabled() -> bool:
+    """ATX_GPU_DECODE=1 のときだけNVDECを試す。"""
+    if _GPU_DECODE_DISABLED:
+        return False
+    return os.environ.get("ATX_GPU_DECODE", "").strip().lower() in (
+        "1", "on", "true", "cuda", "nvdec")
+
+
 def extract_frames(path, start: float, duration: float, fps: float,
                    width: int, height: int, timeout: float = 120.0,
                    cancel_check=None, sar: float = 1.0,
@@ -911,22 +922,38 @@ def extract_frames(path, start: float, duration: float, fps: float,
               f"scale='trunc(iw*{max(float(sar), 1e-6):.6f}/2)*2':ih,"
               f"setsar=1,scale={width}:{height}:flags=lanczos")
     threads = max(1, int(decode_threads))
-    cmd = [
-        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
-        "-threads", str(threads), "-filter_threads", "1",
-    ]
-    if skip_frame:
-        cmd += ["-skip_frame", str(skip_frame)]
-    cmd += [
-        "-ss", f"{max(0.0, float(start)):.3f}",
-        "-i", os.fspath(path),
-        "-t", f"{duration:.3f}",
-        "-map", "0:v:0", "-an", "-sn", "-dn",
-        "-threads", str(threads),
-        "-vf", vf,
-        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
-    ]
-    data = _run(cmd, timeout, cancel_check=cancel_check)
+
+    def build_cmd(use_gpu):
+        cmd = [
+            "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+            "-threads", str(threads), "-filter_threads", "1",
+        ]
+        if use_gpu:
+            cmd += ["-hwaccel", "cuda"]
+        if skip_frame:
+            cmd += ["-skip_frame", str(skip_frame)]
+        cmd += [
+            "-ss", f"{max(0.0, float(start)):.3f}",
+            "-i", os.fspath(path),
+            "-t", f"{duration:.3f}",
+            "-map", "0:v:0", "-an", "-sn", "-dn",
+            "-threads", str(threads),
+            "-vf", vf,
+            "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+        ]
+        return cmd
+
+    use_gpu = _gpu_decode_enabled()
+    try:
+        data = _run(build_cmd(use_gpu), timeout, cancel_check=cancel_check)
+    except RuntimeError:
+        if not use_gpu:
+            raise
+        # NVDECが使えない環境・コーデックでは一度だけCPUへ戻し、
+        # 以後の抽出で失敗を繰り返さない。
+        global _GPU_DECODE_DISABLED
+        _GPU_DECODE_DISABLED = True
+        data = _run(build_cmd(False), timeout, cancel_check=cancel_check)
     fsize = width * height * 3
     count = len(data) // fsize
     out = []

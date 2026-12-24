@@ -29,6 +29,7 @@ from boundary_logic import (
 )
 from logo_mapping import (
     apply_logo_scan,
+    confirmed_logo_starts,
     logo_scan_windows,
     map_logo_occurrences,
 )
@@ -740,6 +741,16 @@ class WinCorrectionMixin:
                     if row < len(job.long) and row not in (
                             getattr(job, "long_user", None) or ()):
                         job.long[row] = True
+        if self._snap_scope_kind != "reverify":
+            confirmed_starts = confirmed_logo_starts(
+                getattr(job, "logo_hypotheses", None), bound_keys,
+                protected=(set(getattr(job, "manual", None) or ())
+                           | locked | excluded))
+            if confirmed_starts:
+                snapper_kwargs["confirmed_starts"] = confirmed_starts
+                LOGO_LOG.info(
+                    "snapper skips logo-confirmed starts: job=%s count=%d",
+                    self._job_label(job), len(confirmed_starts))
         if logo_expected:
             snapper_kwargs["logo_expected"] = logo_expected
             LOGO_LOG.info(

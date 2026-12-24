@@ -11,7 +11,7 @@ import unittest
 from types import SimpleNamespace
 
 from boundary_logic import sanitize_middle_end
-from logo_mapping import map_logo_occurrences
+from logo_mapping import confirmed_logo_starts, map_logo_occurrences
 
 
 def load_mapper():
@@ -50,6 +50,20 @@ NEET_ENDS = [780.0, 1560.0, 2340.0, 3120.0, 3900.0, 4740.0, 5580.0,
              6420.0, 7260.0, 8099.9, 8999.9, 9899.9]
 YUSHAKEI_ENDS = [0.8, 3600.8, 5400.8, 6900.8, 8400.8, 9900.8,
                  11400.7, 12900.7, 14400.6, 16200.7, 18000.6, 19500.6]
+
+
+class ConfirmedLogoStartsTest(unittest.TestCase):
+    def test_only_strong_logo_starts_are_confirmed(self):
+        hyps = {
+            (0, 3): {"position": 2.0, "logo_end": 0.8, "confidence": 1.0},
+            (1, 3): {"position": 3602.8, "logo_end": 3600.8,
+                     "confidence": 1.0},
+            (2, 3): {"position": 5402.8, "logo_end": 5400.8,
+                     "confidence": 0.4},
+            (3, 3): {"position": 6902.8, "logo_end": None,
+                     "confidence": 1.0},
+        }
+        self.assertEqual(confirmed_logo_starts(hyps), {(1, 3): 3602.8})
 
 
 class SequenceLayoutTest(unittest.TestCase):
