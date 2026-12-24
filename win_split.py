@@ -17,7 +17,9 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QDialog,
+    QHBoxLayout,
     QLabel,
+    QPushButton,
     QVBoxLayout,
 )
 from split_worker import Worker
@@ -592,22 +594,20 @@ class WinSplitMixin:
         dlg = QDialog(self)
         dlg.setWindowTitle("About")
         dlg.setModal(True)
-        dlg.setFixedSize(360, 240)
+        dlg.setFixedSize(540, 600)
         dlg.setAccessibleName("バージョン情報ダイアログ")
         dlg.setAccessibleDescription("アプリケーションのバージョン情報と著作権情報を表示します")
         lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(24, 24, 24, 24)
-        lay.setSpacing(12)
+        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setSpacing(10)
 
-        # タイトル
         title = QLabel("AT-X Splitter")
-        title.setFont(ui_font(16, QFont.Weight.DemiBold))
+        title.setFont(ui_font(20, QFont.Weight.DemiBold))
         title.setAlignment(Qt.AlignCenter)
         title.setObjectName("aboutTitle")
         title.setAccessibleName("ブランド名")
         lay.addWidget(title)
 
-        # バージョン
         ver = QLabel(f"{VERSION}")
         ver.setFont(mono_font(11))
         ver.setAlignment(Qt.AlignCenter)
@@ -615,18 +615,70 @@ class WinSplitMixin:
         ver.setAccessibleName("バージョン")
         lay.addWidget(ver)
 
-        # 説明
-        desc = QLabel("連結録画のアニメを自動的に分割するツール\nffmpeg + mpv / PySide6 製")
+        desc = QLabel(
+            "AT-Xの一挙放送などを録画した長い動画ファイルを、"
+            "話ごとに分割するためのツールです。")
         desc.setWordWrap(True)
         desc.setAlignment(Qt.AlignCenter)
         desc.setAccessibleName("アプリケーションの説明")
         lay.addWidget(desc)
 
-        # 著作権
-        copyright = QLabel("© 2026 massango")
+        features = QLabel(
+            "・話の冒頭に表示されるAT-Xロゴの列を、順序と間隔で各話へ対応付け\n"
+            "・初回長尺、最終話長尺、周期混在、ロゴなし作品にも対応\n"
+            "・黒フレーム、無音、場面転換、音声変化も境界の証拠として評価\n"
+            "・自信が持てない話だけを「要確認」として、サムネイルで確認\n"
+            "・分割はffmpegのストリームコピー。再エンコードはしません")
+        features.setWordWrap(True)
+        features.setAccessibleName("主な機能")
+        lay.addWidget(features)
+
+        usage = QLabel(
+            "入力ファイル名は「作品名 - S02E01-E12.mp4」の形式にしてください。"
+            "ロゴ検出に使う参照画像は同梱していないため、"
+            "「ロゴ参照画像を作成」から自分の録画で作成してください。")
+        usage.setWordWrap(True)
+        usage.setAccessibleName("使い方の要点")
+        lay.addWidget(usage)
+
+        link = QLabel(
+            '<a style="color:#e8b84b" '
+            'href="https://github.com/massangoDa/AT-X-Splitter">'
+            "github.com/massangoDa/AT-X-Splitter</a>")
+        link.setAlignment(Qt.AlignCenter)
+        link.setOpenExternalLinks(True)
+        link.setAccessibleName("GitHubリポジトリ")
+        lay.addWidget(link)
+
+        note = QLabel(
+            "AT-X公式のツールではありません。"
+            "分割結果は、必ず分割前に確認してください。")
+        note.setWordWrap(True)
+        note.setAlignment(Qt.AlignCenter)
+        note.setAccessibleName("注意")
+        lay.addWidget(note)
+
+        copyright = QLabel(
+            "© 2026 massango\n"
+            "MIT License\n"
+            "PySide6 / Qt、NumPy、Pillow、ffmpeg、mpv を使用しています。"
+            "各ライブラリはそれぞれのライセンスに従います。")
+        copyright.setWordWrap(True)
         copyright.setAlignment(Qt.AlignCenter)
-        copyright.setAccessibleName("著作権情報")
+        copyright.setAccessibleName("著作権とライセンス情報")
         lay.addWidget(copyright, stretch=1)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        close_btn = QPushButton("閉じる")
+        close_btn.setObjectName("snapBtn")
+        close_btn.setFixedHeight(34)
+        close_btn.setMinimumWidth(110)
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.clicked.connect(dlg.accept)
+        btn_row.addWidget(close_btn)
+        btn_row.addStretch(1)
+        lay.addLayout(btn_row)
 
         dlg.setLayout(lay)
         dlg.exec()
