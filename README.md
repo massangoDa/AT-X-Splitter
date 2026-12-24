@@ -3,6 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/massangoDa/AT-X-Splitter)](https://github.com/massangoDa/AT-X-Splitter/releases)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey)](#動作環境)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 AT-Xの一挙放送などを録画した長い動画ファイルを、話ごとに分割するためのデスクトップツールです。
 
@@ -46,6 +47,7 @@ AT-Xの一挙放送などを録画した長い動画ファイルを、話ごと�
 - [よくある質問](#よくある質問)
 - [開発](#開発)
 - [注意](#注意)
+- [ライセンス](#ライセンス)
 
 ## 動作環境
 
@@ -339,3 +341,9 @@ python -m unittest discover -p 'test_*.py' -v
 - 録画ファイルの分割結果は、必ず分割前に確認してください。
 - 特別編、総集編、ロゴが無い作品、周期が大きく変わる作品では、手動修正が必要になる場合があります。
 - ロゴ参照画像は各自で用意してください。同梱も配布もしていません。
+
+## ライセンス
+
+[MIT License](LICENSE) です。© 2026 massango
+
+AppImageに同梱されるPySide6/Qt、NumPy、Pillowなどの依存ライブラリは、それぞれのライセンスに従います。ffmpegとmpvは同梱していません。
