@@ -7,10 +7,14 @@ Winクラスへmixinとして組み込まれる。単独では使わず、状態
 
 from __future__ import annotations
 
+import os
+
 import theme
 from PySide6.QtCore import (
+    QSettings,
     QSize,
     Qt,
+    QTimer,
 )
 from PySide6.QtGui import (
     QFont,
@@ -27,6 +31,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QProgressBar,
+    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -58,6 +63,7 @@ from ui_widgets import (
     make_icon,
     theme_icon,
 )
+from time_utils import fmt
 from win_common import VERSION
 
 
@@ -100,6 +106,16 @@ class WinUiMixin:
         self.chip = StatusChip()
         self.chip.hide()
         t.addWidget(self.chip)
+        self.detail_btn = QPushButton("超詳細", self)
+        self.detail_btn.setObjectName("ver")
+        self.detail_btn.setFixedHeight(32)
+        self.detail_btn.setCheckable(True)
+        self.detail_btn.setCursor(Qt.PointingHandCursor)
+        self.detail_btn.setToolTip(
+            "候補・証拠・ロゴ・判定理由などの詳細情報を表示します。"
+            "状態は保存され、次回起動時も維持されます。")
+        self.detail_btn.setAccessibleName("超詳細モード")
+        t.addWidget(self.detail_btn)
         self.theme_btn = QPushButton("配色 ▾", self)
         self.theme_btn.setObjectName("ver")
         self.theme_btn.setFixedHeight(32)
@@ -234,7 +250,7 @@ class WinUiMixin:
         hint = QLabel(
             "話を選ぶと表の該当行が選択されます ／ "
             "黄色の境界をドラッグで調整（候補へ吸着） ／ "
-            ←→で選択話の終了を前後の候補へ ／ Nで次の要確認 ／ Pで終了をプレビュー ／ "
+            "←→で選択話の終了を前後の候補へ ／ Nで次の要確認 ／ Pで終了をプレビュー ／ "
             "右クリックで固定・検出除外")
         hint.setObjectName("tlHint")
         tl_foot.addWidget(hint)
@@ -657,6 +673,16 @@ class WinUiMixin:
         self.thumbs.episode_clicked.connect(self.select_row)
         self.thumbs.logo_assessed.connect(self.on_thumbnail_logo_assessed)
         v.addWidget(self.thumbs)
+        self.detail_panel = QPlainTextEdit()
+        self.detail_panel.setObjectName("detailPanel")
+        self.detail_panel.setReadOnly(True)
+        self.detail_panel.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.detail_panel.setFixedHeight(168)
+        self.detail_panel.setFont(mono_font(10))
+        self.detail_panel.setPlaceholderText("超詳細モード")
+        self.detail_panel.hide()
+        v.addSpacing(8)
+        v.addWidget(self.detail_panel)
         return cue
 
     def _build_deck(self):
@@ -757,6 +783,15 @@ class WinUiMixin:
         self.theme_btn.clicked.connect(self._open_theme_menu)
         # Job tabs: クリックで選択したJobへ切り替える
         self.job_list.tab_clicked.connect(self._on_job_tab_clicked)
+        self.detail_btn.toggled.connect(self._set_detail_mode)
+        self._detail_timer = QTimer(self)
+        self._detail_timer.setInterval(500)
+        self._detail_timer.timeout.connect(self._refresh_detail_panel)
+        saved = QSettings("atx-splitter", "AT-X Splitter").value(
+            "ui/detail_mode", False)
+        enabled = saved is True or str(saved).lower() in ("1", "true", "yes")
+        self.detail_btn.setChecked(enabled)
+        self._set_detail_mode(enabled, persist=False)
 
     # ---------- shortcuts ----------
     def _setup_shortcuts(self):
@@ -853,3 +888,94 @@ class WinUiMixin:
         if self._shortcut_blocked() or not self.current_job.src:
             return
         self.preview(self.selected_row, col)
+
+
+    def _set_detail_mode(self, enabled, persist=True):
+        enabled = bool(enabled)
+        self.detail_btn.setText("超詳細 ON" if enabled else "超詳細")
+        if hasattr(self, "detail_panel"):
+            self.detail_panel.setVisible(enabled)
+        if persist:
+            QSettings("atx-splitter", "AT-X Splitter").setValue(
+                "ui/detail_mode", enabled)
+        if enabled:
+            self._refresh_detail_panel(force=True)
+            self._detail_timer.start()
+        elif hasattr(self, "_detail_timer"):
+            self._detail_timer.stop()
+
+    def _refresh_detail_panel(self, force=False):
+        if not hasattr(self, "detail_panel") or not self.detail_panel.isVisible():
+            return
+        text = self._detail_text()
+        if force or text != self.detail_panel.toPlainText():
+            bar = self.detail_panel.verticalScrollBar()
+            pos = bar.value()
+            self.detail_panel.setPlainText(text)
+            bar.setValue(pos)
+
+    def _detail_text(self):
+        job = self.current_job
+        row = min(max(self.selected_row, 0), max(job.N - 1, 0))
+        lines = ["超詳細モード"]
+        if not job.src:
+            lines.append("ファイル未選択")
+            return "\n".join(lines)
+        start = job.vals.get((row, self.C_S))
+        end = job.vals.get((row, self.C_E))
+        lines += [
+            f"file: {job.src}",
+            f"title: {job.title}  season: {job.season}  episodes: {job.N}  duration: {fmt(job.D)} ({job.D:.3f}s)",
+            f"selected: {job.episode_label(row)}  start: {fmt(start or 0)}  end: {fmt(end or 0)}  length: {fmt((end or 0) - (start or 0))}",
+            f"checked: {job.checked[row] if row < len(job.checked) else '-'}  long: {job.long[row] if row < len(job.long) else '-'}  long_user: {row in job.long_user}",
+            f"manual: {sorted(job.manual)}",
+            f"locked: {sorted(job.locked)}  excluded: {sorted(job.excluded)}",
+            f"settings: period={self.period.value():.2f}min length={self.length.value():.2f}min skip={self.skip.value():.1f}s preview=±{self.preview_spin.value()}s",
+            f"gpu_decode_env: {os.environ.get('ATX_GPU_DECODE', '(unset)')}",
+            f"logo_state: {job.logo_scan_state}  logo_info: {job.logo_scan_info}",
+            f"logo_occurrences: {len(job.logo_occurrences)}  logo_long_rows: {sorted(job.logo_long_rows)}",
+        ]
+        for occ in job.logo_occurrences:
+            lines.append(f"  logo: {occ}")
+        report = job.anomaly_report
+        if report is not None:
+            lines.append(f"anomaly: {report.summary_text()}")
+            ep = next((e for e in report.episodes if e.row == row), None)
+            if ep is not None:
+                lines.append(
+                    f"  verdict={ep.verdict} confidence={ep.confidence:.3f} "
+                    f"anomaly_score={ep.anomaly_score:.3f} reasons={ep.reasons}")
+        decisions = {(d.row, d.col): d for d in job.snap_report}
+        for col, name in ((self.C_S, "start"), (self.C_E, "end")):
+            key = (row, col)
+            lines.append(f"[{name}] value={fmt(job.vals.get(key, 0))} ({job.vals.get(key, 0):.3f}s)")
+            hyp = job.logo_hypotheses.get(key)
+            if hyp:
+                lines.append(f"  logo_hypothesis: {hyp}")
+            decision = decisions.get(key)
+            if decision is not None:
+                lines.append(
+                    f"  decision: source={decision.source} reason={decision.reason} "
+                    f"expected={decision.exp:.3f} existing={decision.existing} "
+                    f"chosen={decision.chosen} logo_expected={decision.logo_expected} "
+                    f"logo_delta={decision.logo_delta}")
+                for attempt in decision.searches:
+                    lines.append(
+                        f"    search {attempt.phase}: {attempt.lo:.3f}-{attempt.hi:.3f} "
+                        f"window={attempt.window} result={attempt.result} reason={attempt.reason}")
+            candidates = sorted(job.snap_candidates.get(key, ()),
+                                key=lambda c: c.evidence, reverse=True)
+            if not candidates:
+                lines.append("  candidates: none")
+            for cand in candidates:
+                lines.append(
+                    f"  cand {fmt(cand.pos)} ({cand.pos:.3f}s) evidence={cand.evidence:.1f} "
+                    f"black={cand.black:.3f} silence={cand.silence:.3f} "
+                    f"audio={cand.audio:.3f} scene={cand.scene:.3f} "
+                    f"logo={cand.logo:.3f} thumb={cand.thumb:.3f} "
+                    f"chosen={cand.chosen} existing={cand.existing} manual={cand.manual} "
+                    f"label={cand.source_label}")
+        thumb = job.thumbnail_checks.get((row, self.C_S))
+        if thumb:
+            lines.append(f"thumbnail_check: {thumb}")
+        return "\n".join(lines)
