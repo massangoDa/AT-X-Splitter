@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="510" viewBox="0 0 1200 510" role="img" aria-label="ロゴと境界の位置関係">
+<rect width="1200" height="510" rx="14" fill="#171911"/>
+<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#e8b84b"/></marker></defs>
+<text x="600" y="52" font-size="28" fill="#f9f5e5" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">ロゴと境界の位置関係</text>
+<rect x="60" y="150" width="130" height="84" rx="10" fill="#1d1f15" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="125.0" y="199.0" font-size="20" fill="#c8bfb0" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">CM</text>
+<rect x="190" y="150" width="150" height="84" rx="10" fill="#3a2019" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="265.0" y="199.0" font-size="20" fill="#e0705a" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">AT-Xロゴ</text>
+<rect x="340" y="150" width="430" height="84" rx="10" fill="#2a2818" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="555.0" y="199.0" font-size="20" fill="#f9f5e5" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">E01 本編</text>
+<rect x="770" y="150" width="110" height="84" rx="10" fill="#1d1f15" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="825.0" y="199.0" font-size="20" fill="#c8bfb0" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">CM</text>
+<rect x="880" y="150" width="150" height="84" rx="10" fill="#3a2019" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="955.0" y="199.0" font-size="20" fill="#e0705a" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">AT-Xロゴ</text>
+<rect x="1030" y="150" width="110" height="84" rx="10" fill="#2a2818" stroke="#4b4e39" stroke-width="1.5"/>
+<text x="1085.0" y="199.0" font-size="20" fill="#f9f5e5" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">E02 …</text>
+<line x1="340" y1="124" x2="340" y2="250" stroke="#e8b84b" stroke-width="3"/>
+<text x="340" y="112" font-size="18" fill="#e8b84b" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">E01 開始境界</text>
+<line x1="770" y1="124" x2="770" y2="250" stroke="#e8b84b" stroke-width="3"/>
+<text x="770" y="112" font-size="18" fill="#e8b84b" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">E01 終了境界</text>
+<line x1="1030" y1="124" x2="1030" y2="250" stroke="#e8b84b" stroke-width="3"/>
+<text x="1030" y="112" font-size="18" fill="#e8b84b" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">E02 開始境界</text>
+<circle cx="290" cy="286" r="7" fill="#e8b84b"/>
+<line x1="290" y1="250" x2="290" y2="279" stroke="#e8b84b" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="290" y="326" font-size="19" fill="#f9f5e5" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">開始サムネイル</text>
+<text x="290" y="356" font-size="16" fill="#c8bfb0" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">開始の5秒前。ロゴが写るのが正常</text>
+<circle cx="725" cy="286" r="7" fill="#e8b84b"/>
+<line x1="725" y1="250" x2="725" y2="279" stroke="#e8b84b" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="725" y="326" font-size="19" fill="#f9f5e5" text-anchor="middle" font-weight="bold" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">終了サムネイル</text>
+<text x="725" y="356" font-size="16" fill="#c8bfb0" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">終了の2秒前</text>
+<text x="600" y="470" font-size="18" fill="#e0d8c0" text-anchor="middle" font-weight="normal" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">ロゴの表示終了から約2秒後が本編開始の目安。開始位置はロゴ列で、終了位置は黒・無音などの候補で決める</text>
+</svg>
