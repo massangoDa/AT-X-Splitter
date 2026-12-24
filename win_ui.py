@@ -904,6 +904,10 @@ class WinUiMixin:
         if persist:
             QSettings("atx-splitter", "AT-X Splitter").setValue(
                 "ui/detail_mode", enabled)
+        if hasattr(self, "end_thumbs"):
+            self.end_thumbs.set_fetch_enabled(enabled)
+            if enabled and self.current_job.src:
+                self._sync_start_thumbs()
         if enabled:
             self._refresh_detail_panel(force=True)
             self._detail_timer.start()
