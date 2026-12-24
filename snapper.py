@@ -343,13 +343,12 @@ class Snapper(QThread):
         indices = list(range(int(max(lo, 0) // chunk), int(hi // chunk) + 1))
         todo = [i for i in indices if i not in self.cache]
         if todo:
-            import concurrent.futures, threading
+            import concurrent.futures
             workers = min(4, (os.cpu_count() or 4))
-            lock = threading.Lock()
+            # todoは重複しないchunk番号だけなので、ffmpeg実行まで
+            # ロックで直列化しない。プロセス管理は_add_process側で同期する。
             def ensure_chunk(i):
-                # chunk()はスレッド非安全なのでロック
-                with lock:
-                    return self.chunk(i)
+                return self.chunk(i)
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 list(pool.map(ensure_chunk, todo))
         allc = []
@@ -441,12 +440,10 @@ class Snapper(QThread):
         indices = list(range(int(max(lo, 0) // ach), int(hi // ach) + 1))
         todo = [i for i in indices if i not in self.acache]
         if todo:
-            import concurrent.futures, threading, os
+            import concurrent.futures, os
             workers = min(4, (os.cpu_count() or 4))
-            lock = threading.Lock()
             def ensure_achunk(i):
-                with lock:
-                    return self.achunk(i)
+                return self.achunk(i)
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 list(pool.map(ensure_achunk, todo))
         allc = []
