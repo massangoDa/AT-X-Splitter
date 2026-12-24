@@ -36,6 +36,7 @@ from win_boundaries import WinBoundariesMixin
 from win_common import VERSION, SnapRequest
 from win_correction import WinCorrectionMixin
 from win_jobs import WinJobsMixin
+from win_logo_ref import WinLogoRefMixin
 from win_reverify import WinReverifyMixin
 from win_split import WinSplitMixin
 from win_ui import WinUiMixin
@@ -47,6 +48,7 @@ class Win(
     WinBoundariesMixin,
     WinReverifyMixin,
     WinCorrectionMixin,
+    WinLogoRefMixin,
     WinSplitMixin,
     QMainWindow,
 ):

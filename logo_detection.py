@@ -53,8 +53,14 @@ __all__ = [
     "ThumbnailBoundaryCheck",
     "ThumbnailLogoChecker",
     "ThumbnailLogoResult",
+    "analyze_reference_image",
     "check_thumbnail_consistency",
+    "config_ref_path",
+    "default_ref_path",
     "detect_logo_bbox",
+    "extract_reference_frame",
+    "logo_ref_exists",
+    "save_reference_frame",
 ]
 
 
@@ -67,11 +73,21 @@ _LOG = logging.getLogger("atx.logo")
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def config_ref_path() -> str:
+    """ユーザー設定ディレクトリ側のロゴ参照画像パスを返す。"""
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = os.path.expanduser(xdg) if xdg else os.path.expanduser("~/.config")
+    return os.path.join(base, "atx-splitter", "assets", "opening_refs",
+                        "atx_logo.png")
+
+
 def default_ref_path() -> str:
     """ロゴ参照画像の既定パスを返す。
 
     優先順位は環境変数、ソース配置、ユーザー設定ディレクトリ。
     AppImageではアプリ内へ書き込めないため、設定ディレクトリ側を使う。
+    案内付き作成の保存先もこのパスに合わせる。起動時に決まる
+    REF_PATH と同じ場所へ書くことで、再起動なしに検出へ使える。
     """
     env = os.environ.get("ATX_LOGO_REF", "").strip()
     if env:
@@ -79,10 +95,16 @@ def default_ref_path() -> str:
     local = os.path.join(_HERE, "assets", "opening_refs", "atx_logo.png")
     if os.path.exists(local):
         return local
-    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    base = os.path.expanduser(xdg) if xdg else os.path.expanduser("~/.config")
-    return os.path.join(base, "atx-splitter", "assets", "opening_refs",
-                        "atx_logo.png")
+    return config_ref_path()
+
+
+def logo_ref_exists(path: str | None = None) -> bool:
+    """ロゴ参照画像が使える状態で存在するか。"""
+    target = path or default_ref_path()
+    try:
+        return os.path.isfile(target) and os.path.getsize(target) > 0
+    except OSError:
+        return False
 
 
 REF_PATH = default_ref_path()
@@ -146,6 +168,73 @@ def detect_logo_bbox(rgb: np.ndarray) -> tuple[int, int, int, int]:
     h, w = mask.shape
     return (max(0, x0 - mx), max(0, y0 - my),
             min(w, x1 + mx), min(h, y1 + my))
+
+
+def analyze_reference_image(rgb: np.ndarray) -> dict:
+    """参照画像候補がAT-X識別映像のフレームらしいかを構造で判定する。
+
+    テンプレートは候補自身から作るため、自己照合の類似度は常に高く
+    なり、ロゴが写っている証拠にはならない。代わりに、淡い背景の
+    中央に赤・黒の横長ロゴ領域があるかを見る。判定は警告用で、
+    最終確認はプレビューを見たユーザーに委ねる。
+
+    Args:
+        rgb: RGB画像。0..1 の float でも 0..255 の整数でもよい。
+
+    Returns:
+        bbox・領域の大きさと中心・背景輝度・警告文・plausible を持つ dict。
+    """
+    arr = np.asarray(rgb, dtype=np.float64)
+    if arr.ndim != 3 or arr.shape[2] < 3 or arr.size == 0:
+        raise ValueError("RGB画像ではありません")
+    arr = arr[..., :3]
+    if float(arr.max()) > 1.5:
+        arr = arr / 255.0
+    h, w = arr.shape[:2]
+    x0, y0, x1, y1 = detect_logo_bbox(arr)
+    bw, bh = max(1, x1 - x0), max(1, y1 - y0)
+    width_ratio = bw / w
+    height_ratio = bh / h
+    center_x = (x0 + x1) / (2.0 * w)
+    center_y = (y0 + y1) / (2.0 * h)
+    aspect = bh / bw
+
+    lum = _luma(arr)
+    outside = np.ones((h, w), dtype=bool)
+    outside[y0:y1, x0:x1] = False
+    background_luma = float(lum[outside].mean()) if outside.any() else 0.0
+
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    mask = (lum < 0.45) | ((r - 0.5 * (g + b)) > 0.12)
+    mask_ratio = float(mask[y0:y1, x0:x1].mean())
+
+    warnings = []
+    if not 0.25 <= width_ratio <= 0.80:
+        warnings.append(
+            f"ロゴ領域の幅が画面の{width_ratio:.0%}です"
+            "（識別映像では4〜6割程度）")
+    if not 0.35 <= center_x <= 0.65 or not 0.30 <= center_y <= 0.70:
+        warnings.append("ロゴ領域が画面中央にありません")
+    if not 0.12 <= aspect <= 0.75:
+        warnings.append("ロゴ領域が横長ではありません")
+    if background_luma < 0.55:
+        warnings.append(
+            "背景が暗く、淡い背景の識別映像らしくありません")
+    if not 0.03 <= mask_ratio <= 0.85:
+        warnings.append("ロゴ領域内の赤・黒部分の割合が極端です")
+
+    return {
+        "bbox": (x0, y0, x1, y1),
+        "width_ratio": width_ratio,
+        "height_ratio": height_ratio,
+        "center_x": center_x,
+        "center_y": center_y,
+        "aspect": aspect,
+        "background_luma": background_luma,
+        "mask_ratio": mask_ratio,
+        "warnings": warnings,
+        "plausible": not warnings,
+    }
 
 
 def _sobel_mag(gray: np.ndarray) -> np.ndarray:
@@ -982,6 +1071,82 @@ def extract_frames(path, start: float, duration: float, fps: float,
         frame = np.frombuffer(chunk, dtype=np.uint8).reshape(height, width, 3)
         out.append((float(start) + i / float(fps), frame))
     return out
+
+
+def extract_reference_frame(src, t: float, dest,
+                            timeout: float = 60.0) -> dict:
+    """録画の指定時刻のフレームを参照画像候補としてPNGへ書き出す。
+
+    切り抜かず画面全体を保存する（ロゴ領域の切り出しは参照読み込み
+    側の detect_logo_bbox が行う）。アナモルフィック映像は表示
+    アスペクト比へ直してから保存し、ロゴの縦横比を保つ。
+
+    Returns:
+        analyze_reference_image の結果に path・width・height を足した dict。
+    """
+    src_path = os.fspath(src)
+    dest_path = os.fspath(dest)
+    if not os.path.isfile(src_path):
+        raise FileNotFoundError(f"録画ファイルがありません: {src_path}")
+    if float(t) < 0:
+        raise ValueError("時刻は0以上で指定してください")
+    _vw, _vh, sar = probe_video_geometry(src_path)
+    if abs(float(sar) - 1.0) <= 1e-6:
+        vf = "setsar=1"
+    else:
+        vf = (f"scale='trunc(iw*{max(float(sar), 1e-6):.6f}/2)*2':ih,"
+              "setsar=1")
+    parent = os.path.dirname(os.path.abspath(dest_path))
+    os.makedirs(parent, exist_ok=True)
+    tmp_path = dest_path + f".tmp-{os.getpid()}.png"
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+        "-ss", f"{float(t):.3f}", "-i", src_path,
+        "-map", "0:v:0", "-an", "-sn", "-dn",
+        "-frames:v", "1", "-vf", vf, "-y", tmp_path,
+    ]
+    try:
+        _run(cmd, timeout)
+        if not os.path.isfile(tmp_path) or os.path.getsize(tmp_path) == 0:
+            raise RuntimeError(
+                "フレームを取り出せませんでした。時刻が動画の範囲内か"
+                "確認してください")
+        with Image.open(tmp_path) as im:
+            rgb = np.asarray(im.convert("RGB"))
+        os.replace(tmp_path, dest_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    result = analyze_reference_image(rgb)
+    result.update({
+        "path": dest_path,
+        "width": int(rgb.shape[1]),
+        "height": int(rgb.shape[0]),
+    })
+    return result
+
+
+def save_reference_frame(frame_path, dest) -> str:
+    """確認済みフレームを参照画像の保存先へ原子的に配置する。"""
+    src_path = os.fspath(frame_path)
+    dest_path = os.fspath(dest)
+    if not os.path.isfile(src_path) or os.path.getsize(src_path) == 0:
+        raise FileNotFoundError(f"フレーム画像がありません: {src_path}")
+    # 壊れた画像を参照画像として置かないよう、配置前に開けるか見る。
+    with Image.open(src_path) as im:
+        im.verify()
+    parent = os.path.dirname(os.path.abspath(dest_path))
+    os.makedirs(parent, exist_ok=True)
+    if os.path.abspath(src_path) == os.path.abspath(dest_path):
+        return dest_path
+    tmp_path = dest_path + f".tmp-{os.getpid()}"
+    try:
+        shutil.copyfile(src_path, tmp_path)
+        os.replace(tmp_path, dest_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    return dest_path
 
 
 # ---------------------------------------------------------------------------

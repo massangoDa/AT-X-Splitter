@@ -33,6 +33,7 @@ from logo_mapping import (
     logo_scan_windows,
     map_logo_occurrences,
 )
+from logo_detection import logo_ref_exists
 from logo_threads import LogoScanThread
 from snapper import Snapper
 from time_utils import fmt
@@ -823,6 +824,10 @@ class WinCorrectionMixin:
             return False
         if job.logo_scan_state != "none":
             return False
+        if not logo_ref_exists():
+            # 参照画像が無ければロゴ検出は行わず、通常の境界補正へ進む。
+            # 作成への案内は初回画面とサイドバーに出ている。
+            return False
         return bool(logo_scan_windows(job, skip_first=True))
 
     def _remove_queued_auto_logo(self, job) -> None:
@@ -1032,6 +1037,15 @@ class WinCorrectionMixin:
         job = self.current_job
         if not job.src:
             return
+        if not logo_ref_exists():
+            # 失敗させる代わりに、参照画像の作成へ案内する。
+            # 作成できたら、そのまま検出を開始する。
+            self.open_logo_ref_dialog()
+            if not logo_ref_exists():
+                self.set_status(
+                    "ロゴ参照画像が未設定のため、AT-Xロゴ検出は"
+                    "行いませんでした", "", "idle")
+                return
         self._start_logo_scan(job, auto=False)
 
     def on_logo_progress(self, done, total, label):

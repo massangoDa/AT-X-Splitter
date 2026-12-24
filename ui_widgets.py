@@ -3256,7 +3256,31 @@ class EmptyPage(QWidget):
         self.error.hide()
         lay.addSpacing(8)
         lay.addWidget(self.error, 0, Qt.AlignHCenter)
+        # ロゴ参照画像が無い初回だけ、作成への案内を出す。
+        self.logo_ref_note = QLabel(
+            "AT-Xロゴ検出に使う参照画像が未設定です。"
+            "自分の録画から作成できます。")
+        self.logo_ref_note.setObjectName("emptyDesc")
+        self.logo_ref_note.setAlignment(Qt.AlignCenter)
+        self.logo_ref_note.setWordWrap(True)
+        self.logo_ref_note.setMaximumWidth(760)
+        self.logo_ref_note.setMinimumHeight(38)
+        self.logo_ref_note.hide()
+        lay.addSpacing(12)
+        lay.addWidget(self.logo_ref_note, 0, Qt.AlignHCenter)
+        self.logo_ref_btn = QPushButton("ロゴ参照画像を作成")
+        self.logo_ref_btn.setObjectName("chooseBtn")
+        self.logo_ref_btn.setFixedHeight(36)
+        self.logo_ref_btn.setMinimumWidth(190)
+        self.logo_ref_btn.setCursor(Qt.PointingHandCursor)
+        self.logo_ref_btn.hide()
+        lay.addSpacing(8)
+        lay.addWidget(self.logo_ref_btn, 0, Qt.AlignHCenter)
         lay.addStretch(1)
+
+    def set_logo_ref_missing(self, missing):
+        self.logo_ref_note.setVisible(bool(missing))
+        self.logo_ref_btn.setVisible(bool(missing))
 
     def set_drag_active(self, on):
         self.card.set_drag_active(on)

@@ -347,6 +347,7 @@ class WinUiMixin:
                           ("open_dir", "出力フォルダ"),
                           ("theme", "配色"), ("about", "バージョン情報")]),
             ("検出・補正", [("logo", "AT-Xロゴ検出"),
+                            ("logo_ref", "ロゴ参照画像を作成"),
                             ("align", "終了位置を揃える"),
                             ("reverify", "要確認を再検証"),
                             ("reverify_result", "再検証結果を確認"),
@@ -559,6 +560,19 @@ class WinUiMixin:
             "動画全体をAT-Xロゴの画像照合で調べ、出現を各話の開始境界へ"
             "対応付けます。検出結果は境界候補として使われます")
         v.addWidget(self.logo_btn)
+        v.addSpacing(7)
+        # ロゴ参照画像は配布しないため、各自の録画から作る入口を常設する。
+        self.logo_ref_btn = QPushButton("ロゴ参照画像を作成")
+        self.logo_ref_btn.setObjectName("reverifyBtn")
+        self.logo_ref_btn.setFixedHeight(32)
+        self.logo_ref_btn.setCursor(Qt.PointingHandCursor)
+        self.logo_ref_btn.setToolTip(
+            "AT-Xロゴが中央に大きく表示されている録画のフレームから、"
+            "ロゴ検出用の参照画像を作成します")
+        self.logo_ref_btn.setAccessibleName("ロゴ参照画像を作成")
+        self.logo_ref_btn.setAccessibleDescription(
+            "録画と時刻を指定して、ロゴ検出用の参照画像を作成します")
+        v.addWidget(self.logo_ref_btn)
         v.addSpacing(7)
         # 開始位置がロゴで確定している作品では、終了位置は本編の長さから
         # 決まることが多い。終了だけ大きく外れた話を一括で揃える。
@@ -863,6 +877,9 @@ class WinUiMixin:
         self.reset_link.clicked.connect(self.reset_period)
         self.snap_btn.clicked.connect(self.snap)
         self.logo_btn.clicked.connect(self.logo_scan)
+        self.logo_ref_btn.clicked.connect(self.open_logo_ref_dialog)
+        self.empty_page.logo_ref_btn.clicked.connect(
+            self.open_logo_ref_dialog)
         self.align_ends_btn.clicked.connect(self.align_episode_ends)
         self.reverify_btn.clicked.connect(self._open_reverify_menu)
         self.reverify_result_btn.clicked.connect(
@@ -905,6 +922,7 @@ class WinUiMixin:
             "about": self.show_about,
             "snap": self.snap,
             "logo": self.logo_scan,
+            "logo_ref": self.open_logo_ref_dialog,
             "align": self.align_episode_ends,
             "reverify": self._open_reverify_menu,
             "reverify_result": self._show_reverify_plan_dialog,
@@ -946,6 +964,7 @@ class WinUiMixin:
         enabled = saved is True or str(saved).lower() in ("1", "true", "yes")
         self.detail_btn.setChecked(enabled)
         self._set_detail_mode(enabled, persist=False)
+        self._refresh_logo_ref_entry()
 
     # ---------- shortcuts ----------
     def _setup_shortcuts(self):
