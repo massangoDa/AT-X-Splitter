@@ -331,8 +331,8 @@ class WinCorrectionMixin:
         snapper = self.sender()
         if (snapper is self.snapper and self.snapping
                 and self._snap_job is not None
-                and not getattr(snapper, "result_sent", False)
-                and not getattr(snapper, "failed_sent", False)):
+                and not snapper.result_sent
+                and not snapper.failed_sent):
             self._handle_snap_failure(
                 snapper, "Snapperが結果を返さずに終了しました")
             self._maybe_schedule_thumbnail_probes(self.current_job)
@@ -483,7 +483,7 @@ class WinCorrectionMixin:
         # 対応付けをやり直す。長尺を付け直した後の再補正で、古い
         # 対応付け（2話目のロゴが3話目に付く等）を引き継がないため。
         if self._snap_scope_kind in ("full", "tail"):
-            occurrences = list(getattr(job, "logo_occurrences", None) or ())
+            occurrences = list(job.logo_occurrences)
             if occurrences:
                 try:
                     from types import SimpleNamespace
@@ -506,13 +506,13 @@ class WinCorrectionMixin:
                         for row in job.logo_long_rows:
                             if (0 <= row < len(job.long)
                                     and row not in (
-                                        getattr(job, "long_user", None)
+                                        job.long_user
                                         or ())):
                                 job.long[row] = True
                 except Exception:  # noqa: BLE001 - 補正自体は止めない
                     LOGO_LOG.exception(
                         "logo remap before snap failed: job=%s",
-                        getattr(job, "title", ""))
+                        job.title)
         self._snap_job = job
         self._snap_e = e
         # 判定用の周期・先頭スキップも開始時点で固定する。
@@ -675,7 +675,7 @@ class WinCorrectionMixin:
         snapper_kwargs = {
             "episode_len": float(e or 0.0),
             "long_rows": ({r for r in range(job.N) if job.long[r]}
-                          | set(getattr(job, "logo_long_rows", None) or ())),
+                          | set(job.logo_long_rows)),
         }
         if prev_end is not None:
             snapper_kwargs["prev_end"] = prev_end
@@ -694,13 +694,13 @@ class WinCorrectionMixin:
         # profile.logo_weight と logo_min_confidence に従って採点する。
         bound_keys = {(r, c) for r, c, _t in bounds}
         logo_candidates = {}
-        for key, cands in (getattr(job, "snap_candidates", None) or {}).items():
+        for key, cands in (job.snap_candidates).items():
             if key not in bound_keys:
                 continue
-            items = [(float(getattr(c, "pos", 0.0)),
-                      float(getattr(c, "logo", 0.0)))
+            items = [(float(c.pos),
+                      float(c.logo))
                      for c in (cands or ())
-                     if float(getattr(c, "logo", 0.0)) > 0.0]
+                     if float(c.logo) > 0.0]
             if items:
                 logo_candidates[key] = items
         if logo_candidates:
@@ -714,10 +714,10 @@ class WinCorrectionMixin:
         # （予測位置）として渡す。現在値は既存候補として残るため、
         # ロゴだけで境界を無条件に上書きしない。固定・除外・手動は対象外。
         logo_expected = {}
-        for key, hyp in (getattr(job, "logo_hypotheses", None) or {}).items():
+        for key, hyp in (job.logo_hypotheses).items():
             if key not in bound_keys:
                 continue
-            if (key in (getattr(job, "manual", None) or ())
+            if (key in (job.manual)
                     or key in locked or key in excluded):
                 continue
             pos = hyp.get("position")
@@ -739,12 +739,12 @@ class WinCorrectionMixin:
                 if pos - float(start_pos) > 1.5 * e:
                     job.logo_long_rows.add(row)
                     if row < len(job.long) and row not in (
-                            getattr(job, "long_user", None) or ()):
+                            job.long_user):
                         job.long[row] = True
         if self._snap_scope_kind != "reverify":
             confirmed_starts = confirmed_logo_starts(
-                getattr(job, "logo_hypotheses", None), bound_keys,
-                protected=(set(getattr(job, "manual", None) or ())
+                job.logo_hypotheses, bound_keys,
+                protected=(set(job.manual)
                            | locked | excluded))
             if confirmed_starts:
                 snapper_kwargs["confirmed_starts"] = confirmed_starts
@@ -778,7 +778,7 @@ class WinCorrectionMixin:
                 len(thumbnail_support))
         # Job専用の検出条件が設定されている場合だけ渡す。未設定時は
         # Snapper内部の既定プロファイルを使い、従来と同じ結果にする。
-        profile = getattr(job, "snap_profile", None)
+        profile = job.snap_profile
         if self._snap_scope_kind == "reverify":
             # 局所再検証では探索範囲を広げ、早期returnせず候補を集める。
             profile = make_reverify_profile(profile)
@@ -794,12 +794,12 @@ class WinCorrectionMixin:
             self.snapper.boundary.connect(self.on_snap_boundary)
             self.snapper.boundary_done.connect(self.on_snap_boundary_done)
             # テスト用のFakeなど候補通知を持たないSnapperも許容する。
-            candidates_sig = getattr(self.snapper, "boundary_candidates", None)
+            candidates_sig = self.snapper.boundary_candidates
             if candidates_sig is not None:
                 candidates_sig.connect(self.on_snap_candidates)
             self.snapper.finished.connect(self._on_snapper_finished)
             # テスト用のFakeなどfailedを持たないSnapperも許容する。
-            failed = getattr(self.snapper, "failed", None)
+            failed = self.snapper.failed
             if failed is not None:
                 failed.connect(self.on_snap_failed)
             self.snapper.start()
@@ -821,7 +821,7 @@ class WinCorrectionMixin:
         """読み込み後の自動補正で、まだロゴ検出を行っていないJobか。"""
         if job is None or job.src is None:
             return False
-        if getattr(job, "logo_scan_state", "none") != "none":
+        if job.logo_scan_state != "none":
             return False
         return bool(logo_scan_windows(job, skip_first=True))
 
@@ -1063,12 +1063,11 @@ class WinCorrectionMixin:
             # リセット済みのJobへ古い検出結果を書き込まない。
             return
         thread = self.logo_thread
-        full = bool(getattr(thread, "effective_full",
-                            getattr(thread, "full", False)))
-        gate = dict(getattr(thread, "gate", None) or {})
-        occurrences = list(getattr(thread, "occurrences", None) or ())
-        hypotheses = dict(getattr(thread, "hypotheses", None) or {})
-        mapping = dict(getattr(thread, "mapping", None) or {})
+        full = thread.effective_full
+        gate = dict(thread.gate)
+        occurrences = list(thread.occurrences)
+        hypotheses = dict(thread.hypotheses)
+        mapping = dict(thread.mapping)
         results = dict(results or {})
         try:
             # 動画全体の走査では、対応付けた開始境界と（隣接形式のみ）
@@ -1079,7 +1078,7 @@ class WinCorrectionMixin:
             self._remember_logo_confirmed_starts(job, results)
             logo_locked = (
                 self._lock_logo_confirmed_starts(job)
-                if getattr(job, "snapped", False) else [])
+                if job.snapped else [])
         except Exception as ex:  # noqa: BLE001 - UIスレッドを落とさない
             job.logo_scan_state = "failed"
             job.logo_scan_info = dict(
@@ -1105,15 +1104,15 @@ class WinCorrectionMixin:
                 row = int(row)
                 if not (0 <= row < len(job.long)):
                     continue
-                if row in (getattr(job, "long_user", None) or ()):
+                if row in (job.long_user):
                     continue
                 if not job.long[row]:
                     job.long[row] = True
                     LOGO_LOG.info(
                         "logo sequence long episode: job=%s row=%d",
-                        getattr(job, "title", ""), row)
+                        job.title, row)
                     if job is self.current_job and row < len(
-                            getattr(self, "long_cells", ()) or ()):
+                            self.long_cells or ()):
                         cb = self.long_cells[row].findChild(AmberCheck)
                         if cb:
                             cb.blockSignals(True)
@@ -1156,7 +1155,7 @@ class WinCorrectionMixin:
                     ("" if occ.get("delta") is None
                      else f"{float(occ['delta']):+.2f}"),
                     str(occ.get("reason", "")))
-            stats = dict(getattr(thread, "scan_stats", None) or {})
+            stats = dict(thread.scan_stats)
             job.logo_scan_info = dict(
                 job.logo_scan_info or {}, state="done", mode="full",
                 segments=segments,
@@ -1181,28 +1180,28 @@ class WinCorrectionMixin:
             # 検出の実測値（区間・類似度・信頼度）をJobとログへ残す。
             for key, segs in sorted(results.items()):
                 for seg in segs or ():
-                    peak = getattr(seg, "peak", None)
+                    peak = seg.peak
                     details.append({
                         "row": int(key[0]), "col": int(key[1]),
                         "start": float(seg.start), "end": float(seg.end),
-                        "similarity": float(getattr(seg, "similarity", 0.0)),
-                        "confidence": float(getattr(seg, "confidence", 0.0)),
-                        "frames": int(getattr(seg, "frames", 0)),
+                        "similarity": float(seg.similarity),
+                        "confidence": float(seg.confidence),
+                        "frames": int(seg.frames),
                         # サムネイル整合性の診断用。古い保存形式には無い場合がある。
-                        "peak_time": (float(getattr(peak, "time", 0.0))
+                        "peak_time": (float(peak.time)
                                       if peak is not None else None),
-                        "scale": (float(getattr(peak, "scale", 0.0))
+                        "scale": (float(peak.scale)
                                   if peak is not None else None),
-                        "zscore": (float(getattr(peak, "zscore", 0.0))
+                        "zscore": (float(peak.zscore)
                                    if peak is not None else None),
                     })
                     LOGO_LOG.info(
                         "logo detected: row=%d col=%d start=%.2f end=%.2f "
                         "similarity=%.3f confidence=%.3f frames=%d",
                         key[0], key[1], seg.start, seg.end,
-                        getattr(seg, "similarity", 0.0),
-                        getattr(seg, "confidence", 0.0),
-                        getattr(seg, "frames", 0))
+                        seg.similarity,
+                        seg.confidence,
+                        seg.frames)
             if gate:
                 # ゲート省略時は全体走査の出現が無い。周期補正で得た
                 # 仮説だけをSnapperの検索中心として残す。
@@ -1285,7 +1284,7 @@ class WinCorrectionMixin:
         job = self._logo_job
         if job is not None:
             job.logo_scan_state = "failed"
-            detail = getattr(self.logo_thread, "error_detail", "") or ""
+            detail = self.logo_thread.error_detail or ""
             job.logo_scan_info = dict(
                 job.logo_scan_info or {}, state="failed", error=message)
             if detail:
@@ -1321,17 +1320,17 @@ class WinCorrectionMixin:
         snap_e = self._logo_snap_e
         started = self._logo_started_at
         interrupted = bool(thread.isInterruptionRequested())
-        sent = bool(getattr(thread, "result_sent", False)
-                    or getattr(thread, "failed_sent", False))
+        sent = bool(thread.result_sent
+                    or thread.failed_sent)
         # 自動補正を中止する意思でロゴ検出を止めた場合、終了後に
         # 自動Snapperへ進まない（補正全体を中止する）。
         skip_auto_snap = bool(auto and self._logo_skip_auto_snap_job is job)
         if self._logo_skip_auto_snap_job is job:
             self._logo_skip_auto_snap_job = None
-        elapsed = float(getattr(thread, "elapsed", 0.0) or 0.0)
+        elapsed = float(thread.elapsed)
         if elapsed <= 0.0 and started:
             elapsed = max(0.0, time.monotonic() - started)
-        stats = dict(getattr(thread, "stats", {}) or {})
+        stats = dict(thread.stats)
         if job is not None:
             if job.logo_scan_state == "running":
                 # 結果も失敗も通知されずに終了した（中断を含む）。
@@ -1341,7 +1340,7 @@ class WinCorrectionMixin:
                 state=job.logo_scan_state,
                 elapsed=round(elapsed, 3),
                 stats=stats)
-            detail = getattr(thread, "error_detail", "") or ""
+            detail = thread.error_detail or ""
             if detail:
                 job.logo_scan_info["error_detail"] = detail
             LOGO_LOG.info(
@@ -1651,8 +1650,8 @@ class WinCorrectionMixin:
         if sender is not None and sender is not self.snapper:
             return
         snapper = self.snapper
-        cancelled = bool(getattr(snapper, "cancelled_sent", False)
-                         or getattr(snapper, "_cancelled", False))
+        cancelled = bool(snapper.cancelled_sent
+                         or snapper._cancelled)
         e = self._snap_e
         p = self._snap_p
         skip = self._snap_skip
@@ -1766,7 +1765,7 @@ class WinCorrectionMixin:
                                  - job.vals.get((r, self.C_S), 0)) > e * 1.5
                 if r in manual_middle:
                     flag = bool(job.long[r])
-                elif r in (getattr(job, "logo_long_rows", None) or ()):
+                elif r in (job.logo_long_rows):
                     # ロゴ間隔で長尺と分かっている話は、終了境界の
                     # 実測が短く出てもフラグを消さない。
                     flag = True
@@ -1822,7 +1821,7 @@ class WinCorrectionMixin:
         job.snap_scope_start = start_row
         if snapper is not None and hasattr(snapper, "bounds"):
             # 自動検出の対象外にした境界は分母から除く。
-            snapper_excluded = set(getattr(snapper, "excluded", None) or ())
+            snapper_excluded = set(snapper.excluded)
             job.snap_scope_total = sum(
                 1 for r, c, _t in snapper.bounds
                 if (r, c) not in snapper_excluded)
@@ -1865,11 +1864,11 @@ class WinCorrectionMixin:
                 job.auto_snapshot = auto_snapshot
             else:
                 job.auto_snapshot = logo_learning.merge_auto_snapshot(
-                    getattr(job, "auto_snapshot", None), auto_snapshot)
+                    job.auto_snapshot, auto_snapshot)
         except Exception:  # noqa: BLE001
             LOGO_LOG.exception(
                 "failed to capture auto learning snapshot: job=%s",
-                getattr(job, "title", ""))
+                job.title)
 
         if on_screen:
             self.hide_pending()
@@ -1899,7 +1898,7 @@ class WinCorrectionMixin:
             st = snapper.stats if snapper else {"audio": 0, "coarse": 0, "full": 0}
             elapsed = snapper.elapsed if snapper else 0.0
             excluded_here = len(set(
-                getattr(snapper, "excluded", None) or ()))
+                snapper.excluded))
             excl_text = (f" / 除外{excluded_here}箇所" if excluded_here else "")
             order_text = (f" / 順序調整{len(order_repaired)}箇所"
                           if order_repaired else "")
