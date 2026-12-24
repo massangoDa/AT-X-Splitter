@@ -65,7 +65,27 @@ class DetectionCancelled(Exception):
 _LOG = logging.getLogger("atx.logo")
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-REF_PATH = os.path.join(_HERE, "assets", "opening_refs", "atx_logo.png")
+
+
+def default_ref_path() -> str:
+    """ロゴ参照画像の既定パスを返す。
+
+    優先順位は環境変数、ソース配置、ユーザー設定ディレクトリ。
+    AppImageではアプリ内へ書き込めないため、設定ディレクトリ側を使う。
+    """
+    env = os.environ.get("ATX_LOGO_REF", "").strip()
+    if env:
+        return os.path.expanduser(env)
+    local = os.path.join(_HERE, "assets", "opening_refs", "atx_logo.png")
+    if os.path.exists(local):
+        return local
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = os.path.expanduser(xdg) if xdg else os.path.expanduser("~/.config")
+    return os.path.join(base, "atx-splitter", "assets", "opening_refs",
+                        "atx_logo.png")
+
+
+REF_PATH = default_ref_path()
 
 # 参照画像のロゴ領域を切り出すときの余白（領域サイズに対する比率）。
 BBOX_MARGIN_RATIO = 0.08

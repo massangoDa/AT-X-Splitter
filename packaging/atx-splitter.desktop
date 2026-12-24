@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AT-X Splitter
+Comment=Split long AT-X recordings into episodes
+Exec=atx-splitter %f
+Icon=atx-splitter
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=video/mp4;video/x-matroska;video/mp2t;video/quicktime;video/x-msvideo;

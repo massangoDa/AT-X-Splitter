@@ -50,9 +50,19 @@ sudo pacman -S python-pyside6 python-numpy python-pillow ffmpeg mpv
 
 ロゴ検出には、AT-Xロゴの参照画像が必要です。次のパスに配置してください。
 
+ソースから実行する場合は、次のパスに配置してください。
+
 ```text
 assets/opening_refs/atx_logo.png
 ```
+
+AppImage版では、次のパスに配置してください。
+
+```text
+~/.config/atx-splitter/assets/opening_refs/atx_logo.png
+```
+
+環境変数 `ATX_LOGO_REF` で、参照画像のパスを直接指定することもできます。
 
 放送映像から切り出した画像のため、このリポジトリには含めていません。自分の録画から、AT-Xロゴが表示されているフレームを切り出して使ってください。
 
@@ -170,6 +180,7 @@ python logo_learning.py --latest
 | 環境変数 | 内容 |
 | --- | --- |
 | `ATX_LOG_LEVEL=INFO` | INFOログを標準エラーへ出します。`DEBUG`も使えます。 |
+| `ATX_LOGO_REF=/path/to/atx_logo.png` | ロゴ参照画像のパスを指定します。 |
 | `ATX_GPU_DECODE=1` | ロゴ抽出でNVDECを試します。失敗した場合はCPUへ戻ります。 |
 | `ATX_LOGO_GATE_MODE=skip` | 規則的な構成で全体走査を省略します。既定値です。 |
 | `ATX_LOGO_GATE_MODE=log` | ゲート判定を記録し、全体走査も実行します。 |
