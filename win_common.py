@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from job import Job
 
 
-VERSION = "v7.2"
+VERSION = "v7.3"
 # ロゴ検出の自動実行や、ロゴ候補が境界評価へどう寄与したかを追跡する
 # ためのロガー。ハンドラは main() で環境変数 ATX_LOG_LEVEL がある場合だけ
 # 設定する（通常起動の標準出力は変えない）。
