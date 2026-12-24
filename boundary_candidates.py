@@ -127,7 +127,7 @@ class BoundaryCandidate:
         self.audio = max(self.audio, other.audio)
         self.scene = max(self.scene, other.scene)
         self.logo = max(self.logo, other.logo)
-        self.thumb = max(self.thumb, getattr(other, "thumb", 0.0))
+        self.thumb = max(self.thumb, other.thumb)
         self.existing = self.existing or other.existing
         self.manual = self.manual or other.manual
         self.duration = self.duration or other.duration

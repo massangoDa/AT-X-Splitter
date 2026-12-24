@@ -11,6 +11,7 @@ import unittest
 from types import SimpleNamespace
 
 from boundary_logic import sanitize_middle_end
+from job import Job
 from logo_mapping import confirmed_logo_starts, map_logo_occurrences
 
 
@@ -30,11 +31,7 @@ def make_job(n, duration, period, head=2.0):
         vals[(row, 4)] = head + row * period + period - 360.0
         expected[(row, 3)] = head + row * period
         expected[(row, 4)] = head + row * period + period - 360.0
-    return SimpleNamespace(
-        title="test", N=n, D=duration, vals=vals, expected=expected,
-        manual=set(), locked=set(), excluded=set(),
-        long=[False] * n,
-        episode_label=lambda row: f"E{row + 1:02d}")
+    return Job(title="test", N=n, D=duration, vals=vals, expected=expected)
 
 
 def segments(ends):

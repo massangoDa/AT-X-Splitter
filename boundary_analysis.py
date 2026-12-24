@@ -212,8 +212,8 @@ class SnapperProfile:
                 + cand.silence * self.silence_weight
                 + cand.audio * self.audio_change_weight
                 + cand.scene * self.scene_change_weight
-                + getattr(cand, "logo", 0.0) * self.logo_weight
-                + getattr(cand, "thumb", 0.0) * self.thumb_logo_weight)
+                + cand.logo * self.logo_weight
+                + cand.thumb * self.thumb_logo_weight)
 
 
 def make_reverify_profile(base=None):
@@ -640,50 +640,50 @@ def analyze_anomalies(job, decisions, e, p, skip, *, profile=None):
     Returns:
         AnomalyReport。判定が難しい場合は verdict="review"（要確認）になる。
     """
-    prof = profile if profile is not None else getattr(job, "snap_profile", None)
+    prof = profile if profile is not None else job.snap_profile
     if prof is None or not hasattr(prof, "evidence_min"):
         prof = SnapperProfile()
 
     try:
-        N = max(int(getattr(job, "N", 0) or 0), 0)
+        N = max(int(job.N), 0)
     except (TypeError, ValueError):
         N = 0
     try:
-        D = float(getattr(job, "D", 0.0) or 0.0)
+        D = float(job.D)
     except (TypeError, ValueError):
         D = 0.0
     e = float(e or 0.0)
     p = float(p or 0.0)
     skip = float(skip or 0.0)
-    vals = getattr(job, "vals", None) or {}
+    vals = job.vals
     if not isinstance(vals, dict):
         vals = {}
-    longs = list(getattr(job, "long", None) or [])
+    longs = list(job.long)
     longs += [False] * max(0, N - len(longs))
-    long_user = set(getattr(job, "long_user", None) or ())
-    manual = set(getattr(job, "manual", None) or ())
-    locked = set(getattr(job, "locked", None) or ())
-    excluded = set(getattr(job, "excluded", None) or ())
-    first = getattr(job, "first", 1)
+    long_user = set(job.long_user)
+    manual = set(job.manual)
+    locked = set(job.locked)
+    excluded = set(job.excluded)
+    first = job.first
 
     decisions_by_key = {}
     for d in decisions or ():
         try:
-            key = (int(getattr(d, "row")), int(getattr(d, "col")))  # noqa: B009
+            key = (int(d.row), int(d.col))  # noqa: B009
         except (TypeError, ValueError):
             continue
         if key[1] in (3, 4):
             decisions_by_key[key] = d
 
     def _chosen_diag(cands, det):
-        chosen = [c for c in cands if bool(getattr(c, "chosen", False))]
+        chosen = [c for c in cands if bool(c.chosen)]
         if chosen:
             return min(chosen, key=lambda c: abs(
-                float(getattr(c, "pos", 0.0) or 0.0) - det))
+                float(c.pos or 0.0) - det))
         if det is None:
             return None
         near = [c for c in cands
-                if abs(float(getattr(c, "pos", -1e18) or 0.0) - det) <= 1e-6]
+                if abs(float(c.pos or 0.0) - det) <= 1e-6]
         return near[0] if near else None
 
     def _score_margin(cands, chosen_pos, chosen_score):
@@ -691,12 +691,12 @@ def analyze_anomalies(job, decisions, e, p, skip, *, profile=None):
             return None, 0.0
         others = []
         for c in cands:
-            if str(getattr(c, "reason", "")) == "auxiliary_candidate":
+            if str(c.reason) == "auxiliary_candidate":
                 continue
             try:
-                score = float(getattr(c, "score", 0.0) or 0.0)
-                pos = float(getattr(c, "pos", 0.0) or 0.0)
-                ev = float(getattr(c, "evidence", 0.0) or 0.0)
+                score = float(c.score or 0.0)
+                pos = float(c.pos or 0.0)
+                ev = float(c.evidence or 0.0)
             except (TypeError, ValueError):
                 continue
             if score <= 0.0:
@@ -723,18 +723,18 @@ def analyze_anomalies(job, decisions, e, p, skip, *, profile=None):
                 detected=None, source="unknown", reason="no_decision",
                 manual=key in manual, locked=key in locked,
                 excluded=key in excluded)
-        det_raw = getattr(d, "chosen", None)
+        det_raw = d.chosen
         try:
             det = float(det_raw) if det_raw is not None else None
         except (TypeError, ValueError):
             det = None
-        source = str(getattr(d, "source", "") or "unknown")
-        reason = str(getattr(d, "reason", "") or "")
-        is_manual = bool(getattr(d, "manual", False)) or key in manual
-        is_locked = bool(getattr(d, "locked", False)) or key in locked
-        is_excluded = bool(getattr(d, "excluded", False)) or key in excluded
+        source = str(d.source or "unknown")
+        reason = str(d.reason or "")
+        is_manual = bool(d.manual) or key in manual
+        is_locked = bool(d.locked) or key in locked
+        is_excluded = bool(d.excluded) or key in excluded
         exclusions = tuple(
-            dict(x) for x in (getattr(d, "prev_end_exclusions", None) or ())
+            dict(x) for x in (d.prev_end_exclusions or ())
             if isinstance(x, dict))
         if is_manual or is_locked or is_excluded:
             return BoundaryAssessment(
@@ -749,14 +749,14 @@ def analyze_anomalies(job, decisions, e, p, skip, *, profile=None):
                 weak=True, undetected=True,
                 prev_end_exclusions=exclusions)
 
-        cands = list(getattr(d, "candidates", None) or ())
+        cands = list(d.candidates or ())
         diag = _chosen_diag(cands, det)
-        evidence = float(getattr(diag, "evidence", 0.0) or 0.0) if diag else 0.0
-        black = float(getattr(diag, "black", 0.0) or 0.0) if diag else 0.0
-        silence = float(getattr(diag, "silence", 0.0) or 0.0) if diag else 0.0
-        audio = float(getattr(diag, "audio", 0.0) or 0.0) if diag else 0.0
-        scene = float(getattr(diag, "scene", 0.0) or 0.0) if diag else 0.0
-        score = float(getattr(diag, "score", 0.0) or 0.0) if diag else 0.0
+        evidence = float(diag.evidence or 0.0) if diag else 0.0
+        black = float(diag.black or 0.0) if diag else 0.0
+        silence = float(diag.silence or 0.0) if diag else 0.0
+        audio = float(diag.audio or 0.0) if diag else 0.0
+        scene = float(diag.scene or 0.0) if diag else 0.0
+        score = float(diag.score or 0.0) if diag else 0.0
         weak = False
         if source in ("near", "fine"):
             margin, comp_ev = _score_margin(cands, det, score)
@@ -784,12 +784,12 @@ def analyze_anomalies(job, decisions, e, p, skip, *, profile=None):
         suspicious = None
         span = max(ANOMALY_PREV_END_MIN_SPAN,
                    ANOMALY_PREV_END_SPAN_RATIO * max(e, 1.0))
-        exp_raw = getattr(d, "exp", None)
+        exp_raw = d.exp
         try:
             exp = float(exp_raw) if exp_raw is not None else None
         except (TypeError, ValueError):
             exp = None
-        prev_raw = getattr(d, "prev_end", None)
+        prev_raw = d.prev_end
         try:
             prev = float(prev_raw) if prev_raw is not None else None
         except (TypeError, ValueError):
@@ -1352,7 +1352,7 @@ def reverify_anchor_reason(job, key):
     時刻でも、保護状態は伝播しない。
     """
     row, col = key
-    if (row, col) in (getattr(job, "excluded", None) or ()):
+    if (row, col) in (job.excluded):
         return "自動検出の対象外"
     if (row, col) in job.locked:
         return "固定境界"
@@ -1367,9 +1367,9 @@ def reverify_target_rows(job, rows):
     対象話の前後で Phase 1 が「要確認」とした話は、間隔の整合性を
     保って一緒に評価する。対象外の話の境界は評価対象に含めない。
     """
-    N = max(int(getattr(job, "N", 0) or 0), 0)
+    N = max(int(job.N), 0)
     selected = {int(r) for r in rows if 0 <= int(r) < N}
-    report = getattr(job, "anomaly_report", None)
+    report = job.anomaly_report
     review_rows = set()
     if report is not None:
         try:
@@ -1410,7 +1410,7 @@ def boundary_before(job, key):
 def _reverify_interval_values(job, positions):
     """positions（キー→位置）と現在値から、全話の境界値を組み立てる。"""
     vals = {}
-    for r in range(max(int(getattr(job, "N", 0) or 0), 0)):
+    for r in range(max(int(job.N), 0)):
         for c in (3, 4):
             key = (r, c)
             if key in positions:
@@ -1465,18 +1465,18 @@ def _reverify_fingerprint(job, keys, *, e, p, skip):
     except (TypeError, ValueError):
         vals = ()
     return (
-        getattr(job, "id", None),
+        job.id,
         round(float(e or 0.0), 3),
         round(float(p or 0.0), 3),
         round(float(skip or 0.0), 3),
-        tuple(bool(x) for x in (getattr(job, "long", None) or [])),
+        tuple(bool(x) for x in (job.long)),
         vals,
         tuple(sorted(k for k in mentions
-                     if k in (getattr(job, "manual", None) or ()))),
+                     if k in (job.manual))),
         tuple(sorted(k for k in mentions
-                     if k in (getattr(job, "locked", None) or ()))),
+                     if k in (job.locked))),
         tuple(sorted(k for k in mentions
-                     if k in (getattr(job, "excluded", None) or ()))),
+                     if k in (job.excluded))),
     )
 
 
@@ -1504,8 +1504,8 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
         prof = SnapperProfile()
     prof = make_reverify_profile(prof)
 
-    N = max(int(getattr(job, "N", 0) or 0), 0)
-    D = float(getattr(job, "D", 0.0) or 0.0)
+    N = max(int(job.N), 0)
+    D = float(job.D)
     e = float(e or 0.0)
     p = float(p or 0.0)
     skip = float(skip or 0.0)
@@ -1514,7 +1514,7 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
     target_rows = reverify_target_rows(job, selected_rows)
     plan = ReverifyPlan(
         rows=target_rows, e=e, p=p, skip=skip,
-        job_id=getattr(job, "id", None),
+        job_id=job.id,
         original_long={r: bool(job.long[r])
                        for r in range(N) if r < len(job.long)})
     if not selected_rows:
@@ -1531,7 +1531,7 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
     decision_map = {}
     for d in decisions or ():
         try:
-            key = (int(getattr(d, "row")), int(getattr(d, "col")))
+            key = (int(d.row), int(d.col))
         except (TypeError, ValueError):
             continue
         if key[1] in (3, 4):
@@ -1580,13 +1580,13 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
         original = float(job.vals.get(key, 0.0))
         d = decision_map.get(key)
         try:
-            exp_ref = float(getattr(d, "exp")) if d is not None else original
+            exp_ref = float(d.exp) if d is not None else original
         except (TypeError, ValueError):
             exp_ref = original
         exp_refs[key] = exp_ref
         try:
-            prev_ref = (float(getattr(d, "prev_end"))
-                        if d is not None and getattr(d, "prev_end", None)
+            prev_ref = (float(d.prev_end)
+                        if d is not None and d.prev_end
                         is not None else None)
         except (TypeError, ValueError):
             prev_ref = None
@@ -1594,37 +1594,37 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
         pool = []
 
         if d is not None:
-            for cd in getattr(d, "candidates", None) or ():
+            for cd in d.candidates or ():
                 try:
                     add_candidate(
-                        pool, getattr(cd, "pos"),
-                        black=getattr(cd, "black", 0.0),
-                        silence=getattr(cd, "silence", 0.0),
-                        audio=getattr(cd, "audio", 0.0),
-                        scene=getattr(cd, "scene", 0.0),
-                        logo=getattr(cd, "logo", 0.0),
-                        existing=bool(getattr(cd, "existing", False)),
-                        manual=bool(getattr(cd, "manual", False)),
-                        duration=bool(getattr(cd, "duration", False)),
+                        pool, cd.pos,
+                        black=cd.black,
+                        silence=cd.silence,
+                        audio=cd.audio,
+                        scene=cd.scene,
+                        logo=cd.logo,
+                        existing=bool(cd.existing),
+                        manual=bool(cd.manual),
+                        duration=bool(cd.duration),
                         origin="局所収集")
                 except Exception:  # noqa: BLE001 - 診断情報の不備で停止しない
                     continue
         # 1回目の補正で見つかった候補（既存候補）も必ず比較対象にする。
-        for cand in getattr(job, "snap_candidates", {}).get(key, ()) or ():
+        for cand in job.snap_candidates.get(key, ()) or ():
             add_candidate(
-                pool, getattr(cand, "pos", original),
-                black=getattr(cand, "black", 0.0),
-                silence=getattr(cand, "silence", 0.0),
-                audio=getattr(cand, "audio", 0.0),
-                scene=getattr(cand, "scene", 0.0),
-                logo=getattr(cand, "logo", 0.0),
-                existing=bool(getattr(cand, "existing", False)),
-                manual=bool(getattr(cand, "manual", False)),
-                duration=bool(getattr(cand, "duration", False)),
+                pool, cand.pos,
+                black=cand.black,
+                silence=cand.silence,
+                audio=cand.audio,
+                scene=cand.scene,
+                logo=cand.logo,
+                existing=bool(cand.existing),
+                manual=bool(cand.manual),
+                duration=bool(cand.duration),
                 origin="前回の補正")
         # 現在値は必ず候補に含める。
         add_candidate(pool, original, existing=True,
-                      manual=key in (getattr(job, "manual", None) or ()),
+                      manual=key in (job.manual),
                       origin="現在位置")
 
         # 証拠・スコアを同じ基準（収集時の予測位置）で計算し直す。
@@ -1648,11 +1648,11 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
 
     # ---- 候補の絞り込み（現在位置・最強候補・予測位置付近を残す） ----
     nominal_sets = {}
-    nominal_long_user = set(getattr(job, "long_user", None) or ())
+    nominal_long_user = set(job.long_user)
     for key in keys:
         row = key[0]
         nominal_sets[key] = set()
-        base_long = list(getattr(job, "long", None) or [])
+        base_long = list(job.long)
         base_long += [False] * max(0, N - len(base_long))
         # 中段話の長尺位置を予測位置として候補を残さない（自動長尺は
         # 第1話・最終話のみ。ユーザー設定はそのまま尊重する）。
@@ -1734,9 +1734,9 @@ def build_reverify_plan(job, decisions, rows, *, e, p, skip, profile=None):
     # 中段話（12話構成なら2〜11話）が長尺になることはないので、
     # 中段話を長尺にする仮説は立てない。既に付いている中段話の
     # 自動長尺は、誤判定として解除する仮説だけを許す。
-    base_long = list(getattr(job, "long", None) or [])
+    base_long = list(job.long)
     base_long += [False] * max(0, N - len(base_long))
-    long_user = set(getattr(job, "long_user", None) or ())
+    long_user = set(job.long_user)
     long_options = {}
     for r in target_rows:
         options = [bool(base_long[r])]

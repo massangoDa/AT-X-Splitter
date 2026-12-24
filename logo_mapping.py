@@ -76,7 +76,7 @@ def _thumbnail_gate_hint(job, key, center):
     """
     if not _logo_gate_thumb_enabled():
         return None
-    check = (getattr(job, "thumbnail_checks", None) or {}).get(key) or {}
+    check = (job.thumbnail_checks).get(key) or {}
     if not check.get("thumb_detected") or check.get("protected"):
         return None
     try:
@@ -137,12 +137,12 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
     """
     if job is None:
         return {}
-    n = int(getattr(job, "N", 0) or 0)
-    vals = getattr(job, "vals", None) or {}
-    expected = getattr(job, "expected", None) or {}
-    long_flags = getattr(job, "long", None) or ()
-    logo_long_rows = set(getattr(job, "logo_long_rows", None) or ())
-    manual = set(getattr(job, "manual", None) or ())
+    n = int(job.N)
+    vals = job.vals
+    expected = job.expected
+    long_flags = job.long
+    logo_long_rows = set(job.logo_long_rows)
+    manual = set(job.manual)
 
     def protected(row, col):
         return ((row, col) in manual
@@ -152,7 +152,7 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
     def strongest(row):
         segs = [
             seg for seg in (results or {}).get((row, COL_START), ())
-            if float(getattr(seg, "confidence", 0.0) or 0.0)
+            if float(seg.confidence or 0.0)
             >= LOGO_FIRST_MIN_CONFIDENCE
         ]
         return max(segs, key=lambda seg: float(seg.confidence)) if segs else None
@@ -185,7 +185,7 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
         if lengths:
             break
     episode_len = _median(lengths) if lengths else None
-    duration = float(getattr(job, "D", 0.0) or 0.0)
+    duration = float(job.D)
 
     hypotheses = {}
 
@@ -195,7 +195,7 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
         position = min(max(float(position), 0.0), duration or float(position))
         existing = float(vals.get((row, col), 0.0) or 0.0)
         seg = segments.get(row)
-        peak = getattr(seg, "peak", None) if seg is not None else None
+        peak = seg.peak if seg is not None else None
         hypotheses[(row, col)] = {
             "position": position,
             "kind": kind,
@@ -205,11 +205,11 @@ def build_gate_hypotheses(job, results, *, lead=LOGO_FIRST_LEAD_SECONDS):
             "delta": position - existing,
             "logo_start": float(seg.start) if seg is not None else None,
             "logo_end": float(seg.end) if seg is not None else None,
-            "peak_time": (float(getattr(peak, "time", seg.end))
+            "peak_time": (float(peak.time)
                           if seg is not None else None),
-            "similarity": (float(getattr(seg, "similarity", 0.0))
+            "similarity": (float(seg.similarity)
                            if seg is not None else 0.0),
-            "confidence": (float(getattr(seg, "confidence", 0.0))
+            "confidence": (float(seg.confidence)
                            if seg is not None else 0.0),
             "occurrence": -1,
             "lead_prior": float(lead),
@@ -284,19 +284,19 @@ def logo_scan_windows(job, before=LOGO_SCAN_BEFORE, after=LOGO_SCAN_AFTER,
     out = []
     if job is None:
         return out
-    dur = float(getattr(job, "D", 0.0) or 0.0)
-    for row in range(len(getattr(job, "checked", ()) or ())):
+    dur = float(job.D)
+    for row in range(len(job.checked)):
         if skip_first and row == 0:
             continue
         key = (row, COL_START)
-        t = (getattr(job, "vals", None) or {}).get(key)
+        t = (job.vals).get(key)
         if t is None:
             continue
         if boundary_is_locked(job, row, COL_START):
             continue
         if boundary_is_excluded(job, row, COL_START):
             continue
-        if key in (getattr(job, "manual", None) or ()):
+        if key in (job.manual):
             continue
         lo = max(0.0, float(t) - float(before))
         hi = float(t) + float(after)
@@ -319,7 +319,7 @@ def run_logo_scan(job, detector=None, before=LOGO_SCAN_BEFORE,
         on_window: 窓ごとに呼ばれる進捗コールバック。
 
     """
-    src = getattr(job, "src", None)
+    src = job.src
     if job is None or not src:
         return {}
     from logo_detection import LogoDetector
@@ -363,11 +363,11 @@ def apply_logo_scan(job, results, adjacent=True, tol=1.0):
             continue
         if boundary_is_excluded(job, row, col):
             continue
-        if key in (getattr(job, "manual", None) or ()):
+        if key in (job.manual):
             continue
         extra = []
         for seg in segs or ():
-            conf = float(getattr(seg, "confidence", 0.0))
+            conf = float(seg.confidence)
             if conf <= 0.0:
                 continue
             # ロゴの終了＝直後の黒区間の開始。Snapperが開始境界
@@ -384,13 +384,13 @@ def apply_logo_scan(job, results, adjacent=True, tol=1.0):
         if col != COL_START:
             continue
         prev = (row - 1, COL_END)
-        if prev not in (getattr(job, "vals", None) or {}):
+        if prev not in (job.vals):
             continue
         if boundary_is_locked(job, prev[0], prev[1]):
             continue
         if boundary_is_excluded(job, prev[0], prev[1]):
             continue
-        if prev in (getattr(job, "manual", None) or ()):
+        if prev in (job.manual):
             continue
         job.snap_candidates[prev] = merge_candidate_lists(
             job.snap_candidates.get(prev, ()), extra, tol=tol)
@@ -400,11 +400,11 @@ def apply_logo_scan(job, results, adjacent=True, tol=1.0):
 
 def logo_junction_times(job):
     """開始境界ごとの予測時刻・現在値・保護状態を返す（ロゴ対応付け用）。"""
-    vals = getattr(job, "vals", None) or {}
-    expected = getattr(job, "expected", None) or {}
-    manual = getattr(job, "manual", None) or set()
+    vals = job.vals
+    expected = job.expected
+    manual = job.manual
     out = []
-    for row in range(int(getattr(job, "N", 0) or 0)):
+    for row in range(int(job.N)):
         key = (row, COL_START)
         if key not in vals:
             continue
@@ -435,7 +435,7 @@ def _logo_lead_prior(junctions, segments):
     """
     leads = []
     for seg in segments:
-        if float(getattr(seg, "confidence", 0.0)) < LOGO_FIRST_MIN_CONFIDENCE:
+        if float(seg.confidence) < LOGO_FIRST_MIN_CONFIDENCE:
             continue
         if not junctions:
             break
@@ -474,7 +474,7 @@ def _logo_match_score(strong, junctions, i, j, lead):
             gap_score = math.exp(
                 -0.5 * ((obs_gap - exp_gap) / LOGO_FIRST_GAP_SIGMA) ** 2)
     score = (2.0 * time_score
-             + 0.5 * float(getattr(seg, "confidence", 0.0))
+             + 0.5 * float(seg.confidence)
              + 0.4 * gap_score)
     if score < LOGO_FIRST_MATCH_MIN:
         return None
@@ -516,7 +516,7 @@ def _logo_sequence_pairs(job, strong, junctions, lead):
             return None
         if index == 0 and offset == 0 and gap > 4500.0:
             return None
-    duration = float(getattr(job, "D", 0.0) or 0.0)
+    duration = float(job.D)
     if duration > 0.0:
         tail = duration - (float(strong[-1].end) + lead)
         # 最終話が長尺だとtailは中央値の2倍を超える（例: 25分周期で
@@ -546,7 +546,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         }
     """
     segments = sorted(list(segments or ()),
-                      key=lambda s: float(getattr(s, "start", 0.0)))
+                      key=lambda s: s.start)
     junctions = logo_junction_times(job)
     if scan_range is not None:
         lo, hi = float(scan_range[0]), float(scan_range[1])
@@ -562,7 +562,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         observed_leads = []
 
     def conf_of(seg):
-        return float(getattr(seg, "confidence", 0.0))
+        return float(seg.confidence)
 
     strong = [s for s in segments if conf_of(s) >= LOGO_FIRST_MIN_CONFIDENCE]
     weak = [s for s in segments if conf_of(s) < LOGO_FIRST_MIN_CONFIDENCE]
@@ -619,12 +619,12 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         if sequence is not None:
             LOGO_LOG.info(
                 "logo sequence layout adopted: job=%s logos=%d episodes=%d",
-                getattr(job, "title", ""), m, n)
+                job.title, m, n)
             pairs = sequence
             sequence_adopted = True
 
-    vals = getattr(job, "vals", None) or {}
-    expected = getattr(job, "expected", None) or {}
+    vals = job.vals
+    expected = job.expected
     assigned = {}
     hypotheses = {}
     occurrence_records = []
@@ -647,9 +647,9 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
             "delta": float(position) - existing,
             "logo_start": float(seg.start),
             "logo_end": float(seg.end),
-            "peak_time": float(getattr(seg.peak, "time", seg.end)),
-            "similarity": float(getattr(seg, "similarity", 0.0)),
-            "confidence": float(getattr(seg, "confidence", 0.0)),
+            "peak_time": float(seg.peak.time),
+            "similarity": float(seg.similarity),
+            "confidence": float(seg.confidence),
             "occurrence": len(occurrence_records),  # filled later
             "lead_prior": float(lead),
         }
@@ -667,10 +667,10 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         record = {
             "index": -1,
             "start": float(seg.start), "end": float(seg.end),
-            "peak": float(getattr(seg.peak, "time", seg.end)),
-            "similarity": float(getattr(seg, "similarity", 0.0)),
-            "confidence": float(getattr(seg, "confidence", 0.0)),
-            "frames": int(getattr(seg, "frames", 0)),
+            "peak": float(seg.peak.time),
+            "similarity": float(seg.similarity),
+            "confidence": float(seg.confidence),
+            "frames": int(seg.frames),
             "row": int(junction["row"]),
             "episode": (job.episode_label(junction["row"])
                         if hasattr(job, "episode_label") else
@@ -707,7 +707,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
                         prev_protected = "locked"
                     elif boundary_is_excluded(job, prev_key[0], prev_key[1]):
                         prev_protected = "excluded"
-                    elif prev_key in (getattr(job, "manual", None) or ()):
+                    elif prev_key in (job.manual):
                         prev_protected = "manual"
                     record["previous_key"] = [int(prev_key[0]),
                                               int(prev_key[1])]
@@ -746,7 +746,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
             offset = n - m
             if gaps and gaps[0] >= 1.6 * median_gap and offset == 0:
                 sequence_long_rows.append(junctions[0]["row"])
-            duration = float(getattr(job, "D", 0.0) or 0.0)
+            duration = float(job.D)
             tail = duration - (float(strong[-1].end) + lead)
             if duration > 0.0 and tail >= 1.6 * median_gap:
                 sequence_long_rows.append(junctions[-1]["row"])
@@ -754,7 +754,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         # 予測のままだと終了境界が大きくずれ、順序制約で開始まで
         # 引きずられる。ロゴ列から得た開始位置に本編の長さ（長尺は
         # 2倍）を足した位置を、終了境界の探索中心として渡す。
-        long_flags = getattr(job, "long", None) or ()
+        long_flags = job.long
         lengths = []
         for junction in junctions:
             row = junction["row"]
@@ -790,7 +790,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
                 row = junctions[j]["row"]
                 starts[row] = float(strong[i].end) + lead
                 seg_by_row[row] = strong[i]
-            manual_keys = getattr(job, "manual", None) or ()
+            manual_keys = job.manual
             for junction in junctions:
                 row = junction["row"]
                 start = starts.get(row, junction["expected"])
@@ -801,7 +801,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
                 next_start = starts.get(row + 1)
                 if next_start is not None:
                     end_est = min(end_est, next_start - 30.0)
-                duration = float(getattr(job, "D", 0.0) or 0.0)
+                duration = float(job.D)
                 if duration > 0.0:
                     end_est = min(end_est, duration)
                 key = (row, COL_END)
@@ -819,10 +819,10 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         record = {
             "index": len(occurrence_records),
             "start": float(seg.start), "end": float(seg.end),
-            "peak": float(getattr(seg.peak, "time", seg.end)),
-            "similarity": float(getattr(seg, "similarity", 0.0)),
-            "confidence": float(getattr(seg, "confidence", 0.0)),
-            "frames": int(getattr(seg, "frames", 0)),
+            "peak": float(seg.peak.time),
+            "similarity": float(seg.similarity),
+            "confidence": float(seg.confidence),
+            "frames": int(seg.frames),
             "row": None, "episode": None, "key": None,
             "status": "extra", "protected": "",
             "estimated_start": float(seg.end) + lead,
@@ -837,10 +837,10 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
         occurrence_records.append({
             "index": len(occurrence_records),
             "start": float(seg.start), "end": float(seg.end),
-            "peak": float(getattr(seg.peak, "time", seg.end)),
-            "similarity": float(getattr(seg, "similarity", 0.0)),
-            "confidence": float(getattr(seg, "confidence", 0.0)),
-            "frames": int(getattr(seg, "frames", 0)),
+            "peak": float(seg.peak.time),
+            "similarity": float(seg.similarity),
+            "confidence": float(seg.confidence),
+            "frames": int(seg.frames),
             "row": None, "episode": None, "key": None,
             "status": "weak", "protected": "",
             "estimated_start": float(seg.end) + lead,
@@ -897,12 +897,12 @@ def run_logo_full_scan(job, detector=None, scan_range=None, on_progress=None,
              "extra_count": 0, "weak_count": 0,
              "segments": [], "stats": {}, "range": None,
              "cache": {"hit": False, "key": None, "path": None}}
-    if job is None or not getattr(job, "src", None):
+    if job is None or not job.src:
         return empty
     src = job.src
-    dur = float(getattr(job, "D", 0.0) or 0.0)
+    dur = float(job.D)
     if scan_range is None:
-        scan_range = getattr(job, "scan_range", None)
+        scan_range = job.scan_range
     if scan_range is not None:
         rng = normalize_scan_range(scan_range, dur)
         if rng is None:
@@ -941,7 +941,7 @@ def run_logo_full_scan(job, detector=None, scan_range=None, on_progress=None,
                       "path": str(cached.cache_path)}
         progress(1.0, "cache", len(segments))
         LOGO_LOG.info("logo full scan cache hit: job=%s segments=%d",
-                      getattr(job, "title", ""), len(segments))
+                      job.title, len(segments))
     else:
         segments = det.search_full(src, lo, hi, on_progress=progress,
                                    **scan_kwargs)
@@ -952,7 +952,7 @@ def run_logo_full_scan(job, detector=None, scan_range=None, on_progress=None,
             cache_info["path"] = str(stored) if stored else None
             if stored:
                 LOGO_LOG.info("logo full scan cached: job=%s path=%s",
-                              getattr(job, "title", ""), stored)
+                              job.title, stored)
 
     mapped = map_logo_occurrences(job, segments, scan_range=(lo, hi))
     mapped["segments"] = list(segments)

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
 
 from boundary_analysis import (
     ReverifyPlan,
@@ -19,6 +18,7 @@ from boundary_analysis import (
     strong_long_end_candidate,
 )
 from boundary_candidates import BoundaryCandidate
+from job import Job
 from time_utils import fmt, parse
 
 
@@ -27,17 +27,7 @@ def make_job():
     for row in range(3):
         vals[(row, 3)] = 2.0 + row * 1800.0
         vals[(row, 4)] = 1440.0 + row * 1800.0
-    return SimpleNamespace(
-        N=3,
-        D=5402.0,
-        vals=vals,
-        long=[False, False, False],
-        long_user=set(),
-        manual=set(),
-        locked=set(),
-        excluded=set(),
-        episode_label=lambda row: f"E{row + 1:02d}",
-    )
+    return Job(N=3, D=5402.0, vals=vals)
 
 
 class BoundaryAnalysisTests(unittest.TestCase):
