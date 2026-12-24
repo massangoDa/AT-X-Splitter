@@ -7,23 +7,29 @@ Winクラスへmixinとして組み込まれる。単独では使わず、状態
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 
 import theme
 from PySide6.QtCore import (
     QSettings,
     QSize,
+    QUrl,
     Qt,
     QTimer,
 )
 from PySide6.QtGui import (
+    QDesktopServices,
     QFont,
     QKeySequence,
     QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QDoubleSpinBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -128,6 +134,9 @@ class WinUiMixin:
         self.theme_btn.setAccessibleDescription("アプリケーションの配色テーマを選択します")
         t.addWidget(self.theme_btn)
         outer.addWidget(top)
+        self.detail_bar = self._build_detail_bar()
+        self.detail_bar.hide()
+        outer.addWidget(self.detail_bar)
 
         self.stack = QStackedWidget()
         outer.addWidget(self.stack, 1)
@@ -278,6 +287,68 @@ class WinUiMixin:
         lp.addWidget(self.deck)
 
         self.stack.setCurrentWidget(self.empty_page)
+
+    def _build_detail_bar(self):
+        bar = QFrame()
+        bar.setObjectName("detailBar")
+        layout = QVBoxLayout(bar)
+        layout.setContentsMargins(18, 8, 18, 10)
+        layout.setSpacing(6)
+        title = QLabel("超詳細ワークスペース — 全機能")
+        title.setObjectName("cueTitle")
+        layout.addWidget(title)
+        groups = [
+            ("ファイル", [("open_file", "ファイルを開く／差し替え"),
+                          ("open_dir", "出力フォルダ"),
+                          ("theme", "配色"), ("about", "バージョン情報")]),
+            ("検出・補正", [("snap", "境界を自動補正"),
+                            ("logo", "AT-Xロゴ検出"),
+                            ("align", "終了位置を揃える"),
+                            ("reverify", "要確認を再検証"),
+                            ("reverify_result", "再検証結果を確認"),
+                            ("range_clear", "検出範囲を全体へ")]),
+            ("確認", [("review_prev", "前の要確認"),
+                      ("review_next", "次の要確認"),
+                      ("preview_start", "開始をプレビュー"),
+                      ("preview_end", "終了をプレビュー"),
+                      ("prev_episode", "前の話"),
+                      ("next_episode", "次の話")]),
+            ("編集", [("check_all", "全話を選択"),
+                      ("check_none", "全話を解除"),
+                      ("toggle_long", "選択話の長尺を切替"),
+                      ("end_prev", "終了を前の候補へ"),
+                      ("end_next", "終了を次の候補へ")]),
+            ("実行", [("split", "選択した話を分割"),
+                      ("cleanup", "元動画を移動して削除")]),
+            ("診断・学習", [("detail_current", "現在話の詳細"),
+                            ("copy_detail", "診断をコピー"),
+                            ("save_detail", "診断を保存"),
+                            ("learning_summary", "学習集計"),
+                            ("learning_replay", "学習リプレイ"),
+                            ("learning_latest", "最新学習イベント"),
+                            ("open_cache", "キャッシュを開く"),
+                            ("open_logs", "記録フォルダを開く"),
+                            ("open_config", "設定フォルダを開く")]),
+        ]
+        self.detail_buttons = {}
+        for group_name, actions in groups:
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
+            label = QLabel(group_name)
+            label.setObjectName("fieldCaption")
+            label.setFixedWidth(72)
+            row.addWidget(label)
+            for key, text in actions:
+                btn = QPushButton(text)
+                btn.setObjectName("reverifyBtn")
+                btn.setFixedHeight(28)
+                btn.setCursor(Qt.PointingHandCursor)
+                row.addWidget(btn)
+                self.detail_buttons[key] = btn
+            row.addStretch(1)
+            layout.addLayout(row)
+        return bar
 
     def _spec(self, caption, unit=""):
         w = QWidget()
@@ -787,6 +858,45 @@ class WinUiMixin:
         # Job tabs: クリックで選択したJobへ切り替える
         self.job_list.tab_clicked.connect(self._on_job_tab_clicked)
         self.detail_btn.toggled.connect(self._set_detail_mode)
+        actions = {
+            "open_file": self.choose_file,
+            "open_dir": self.open_dir,
+            "theme": self._open_theme_menu,
+            "about": self.show_about,
+            "snap": self.snap,
+            "logo": self.logo_scan,
+            "align": self.align_episode_ends,
+            "reverify": self._open_reverify_menu,
+            "reverify_result": self._show_reverify_plan_dialog,
+            "range_clear": self.clear_scan_range,
+            "review_prev": lambda: self._move_to_review(-1),
+            "review_next": lambda: self._move_to_review(1),
+            "preview_start": lambda: self._preview_selected(self.C_S),
+            "preview_end": lambda: self._preview_selected(self.C_E),
+            "prev_episode": lambda: self._move_selected_episode(-1),
+            "next_episode": lambda: self._move_selected_episode(1),
+            "check_all": lambda: self.set_all_checked(True),
+            "check_none": lambda: self.set_all_checked(False),
+            "toggle_long": self._toggle_selected_long,
+            "end_prev": lambda: self._move_selected_end_arrow(-1),
+            "end_next": lambda: self._move_selected_end_arrow(1),
+            "split": self.toggle_run,
+            "cleanup": self.move_and_delete,
+            "detail_current": self._show_current_detail,
+            "copy_detail": self._copy_detail,
+            "save_detail": self._save_detail,
+            "learning_summary": lambda: self._show_learning("summary"),
+            "learning_replay": lambda: self._show_learning("replay"),
+            "learning_latest": lambda: self._show_learning("latest"),
+            "open_cache": lambda: self._open_path(
+                Path.home() / ".cache" / "atx-splitter" / "logo-scan"),
+            "open_logs": lambda: self._open_path(
+                Path.home() / ".local" / "share" / "atx-splitter"),
+            "open_config": lambda: self._open_path(
+                Path.home() / ".config" / "atx-splitter"),
+        }
+        for key, action in actions.items():
+            self.detail_buttons[key].clicked.connect(action)
         self._detail_timer = QTimer(self)
         self._detail_timer.setInterval(500)
         self._detail_timer.timeout.connect(self._refresh_detail_panel)
@@ -901,6 +1011,15 @@ class WinUiMixin:
         if hasattr(self, "end_thumbs"):
             self.end_thumbs.setVisible(
                 enabled and bool(self.current_job.src))
+        if hasattr(self, "detail_bar"):
+            self.detail_bar.setVisible(enabled)
+        if hasattr(self, "sidebar"):
+            self.sidebar.setFixedWidth(360 if enabled else 268)
+        if hasattr(self, "detail_panel"):
+            self.detail_panel.setFixedHeight(300 if enabled else 168)
+        if hasattr(self, "table"):
+            self.table.verticalHeader().setDefaultSectionSize(
+                26 if enabled else 32)
         if persist:
             QSettings("atx-splitter", "AT-X Splitter").setValue(
                 "ui/detail_mode", enabled)
@@ -917,7 +1036,8 @@ class WinUiMixin:
     def _refresh_detail_panel(self, force=False):
         if not hasattr(self, "detail_panel") or not self.detail_panel.isVisible():
             return
-        text = self._detail_text()
+        text = getattr(self, "_detail_override", None) or self._detail_text()
+        self._sync_detail_buttons()
         if force or text != self.detail_panel.toPlainText():
             bar = self.detail_panel.verticalScrollBar()
             pos = bar.value()
@@ -989,3 +1109,60 @@ class WinUiMixin:
         if thumb:
             lines.append(f"thumbnail_check: {thumb}")
         return "\n".join(lines)
+
+
+    def _sync_detail_buttons(self):
+        if not hasattr(self, "detail_buttons"):
+            return
+        mirrors = {
+            "snap": self.snap_btn, "logo": self.logo_btn,
+            "align": self.align_ends_btn, "reverify": self.reverify_btn,
+            "reverify_result": self.reverify_result_btn,
+            "split": self.split_btn, "cleanup": self.cleanup_btn,
+            "open_dir": self.open_btn,
+        }
+        for key, source in mirrors.items():
+            self.detail_buttons[key].setEnabled(source.isEnabled())
+        self.detail_buttons["split"].setText(self.split_btn.text())
+        self.detail_buttons["snap"].setText(self.snap_btn.text())
+
+    def _toggle_selected_long(self):
+        row = self.selected_row
+        if self.current_job.src and row < len(self.current_job.long):
+            self.set_long(row, not self.current_job.long[row])
+
+    def _show_current_detail(self):
+        self._detail_override = None
+        self._refresh_detail_panel(force=True)
+
+    def _copy_detail(self):
+        QApplication.clipboard().setText(self.detail_panel.toPlainText())
+        self.set_status("超詳細の診断内容をコピーしました", "", "ok")
+
+    def _save_detail(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "診断内容を保存", "atx-splitter-detail.txt",
+            "Text (*.txt);;All files (*)")
+        if path:
+            Path(path).write_text(
+                self.detail_panel.toPlainText(), encoding="utf-8")
+            self.set_status(f"診断内容を保存しました: {path}", "", "ok")
+
+    def _show_learning(self, kind):
+        try:
+            import logo_learning
+            if kind == "summary":
+                data = logo_learning.summarize_events()
+            elif kind == "replay":
+                data = logo_learning.replay_events()
+            else:
+                data = logo_learning.latest_event_detail()
+            self._detail_override = json.dumps(
+                data, ensure_ascii=False, indent=2, default=str)
+        except Exception as exc:
+            self._detail_override = f"学習情報の取得に失敗しました: {exc}"
+        self._refresh_detail_panel(force=True)
+
+    def _open_path(self, path):
+        path.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
