@@ -10,6 +10,7 @@ import time
 from PySide6.QtCore import QThread, Signal
 
 from logo_mapping import (
+    LOGO_MIN_CONFIDENCE,
     LOGO_SCAN_AFTER,
     LOGO_SCAN_BEFORE,
     LOGO_SCAN_MAX_SEGMENTS,
@@ -128,7 +129,7 @@ class LogoScanThread(QThread):
 
         def strong(segs):
             return [seg for seg in (segs or ())
-                    if float(getattr(seg, "confidence", 0.0)) >= 0.65]
+                    if float(getattr(seg, "confidence", 0.0)) >= LOGO_MIN_CONFIDENCE]
 
         workers = _logo_gate_workers()
         thumb_reused = 0

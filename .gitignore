@@ -3,3 +3,8 @@ __pycache__/
 *.rej
 *.orig
 assets/opening_refs/atx_logo.png
+build/
+dist/
+AppDir/
+appimagetool
+*.AppImage

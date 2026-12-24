@@ -798,12 +798,9 @@ def event_fingerprint(event: Mapping[str, Any]) -> str:
 
 def default_log_path() -> Optional[Path]:
     """既存ゲートイベントと同じ保存先を返す。offならNone。"""
-    env = os.environ.get(LEARNING_LOG_ENV)
-    if env:
-        return None if env.strip().lower() == "off" else Path(env).expanduser()
-    xdg = os.environ.get("XDG_DATA_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
-    return base / "atx-splitter" / "logo-gate-events.jsonl"
+    from logo_gate import default_log_path as gate_default_log_path
+    return gate_default_log_path()
+
 
 
 def append_final_event(event: Mapping[str, Any],

@@ -48,6 +48,7 @@ def load_atx_parts():
         raise AssertionError("LogoScanThread._run_logo_gate が見つかりません")
     from logo_mapping import (
         LOGO_GATE_THUMB_ENV,
+        LOGO_MIN_CONFIDENCE,
         LOGO_GATE_WORKERS_ENV,
         LOGO_SCAN_AFTER,
         LOGO_SCAN_BEFORE,
@@ -64,6 +65,7 @@ def load_atx_parts():
         "LOGO_SCAN_AFTER": LOGO_SCAN_AFTER,
         "LOGO_GATE_WORKERS_ENV": LOGO_GATE_WORKERS_ENV,
         "LOGO_GATE_THUMB_ENV": LOGO_GATE_THUMB_ENV,
+        "LOGO_MIN_CONFIDENCE": LOGO_MIN_CONFIDENCE,
         "_logo_gate_workers": _logo_gate_workers,
         "_logo_gate_thumb_enabled": _logo_gate_thumb_enabled,
         "_thumbnail_gate_hint": _thumbnail_gate_hint,

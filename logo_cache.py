@@ -29,7 +29,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 # 検出ロジックの意味が変わる変更を入れたら上げる。古いキャッシュは
 # 指紋が変わるため自動的に使われなくなる（ファイル自体は残る）。

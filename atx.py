@@ -60,7 +60,6 @@ class Win(
         self.setMinimumSize(1040, 800)
         self.setWindowIcon(QIcon(brand_pixmap(64)))
 
-        # Job model: current file's state is now held in current_job
         self.job_manager = JobManager()
         self.current_job: Job = Job()
         # 配色テーマ。実際の COL は main() で起動時に適用済み。
@@ -169,7 +168,6 @@ class Win(
         self._long_reverify_timer.timeout.connect(self._on_long_reverify_timeout)
 
         self._build_ui()
-        # Initialize job list with empty list (will be updated when files are loaded)
         self._refresh_job_list()
         self._wire()
         self._setup_shortcuts()

@@ -17,7 +17,6 @@ abstain も呼び出し側では全体走査として扱う。
 from __future__ import annotations
 
 import json
-import math
 import os
 import statistics
 import time
@@ -53,6 +52,16 @@ def gate_mode_from_env(default: str = "skip") -> str:
 
 def _median(values: Sequence[float]) -> Optional[float]:
     return float(statistics.median(values)) if values else None
+
+
+def default_log_path() -> Optional[Path]:
+    """ゲート・学習イベントの保存先。offならNone。"""
+    env = os.environ.get(GATE_LOG_ENV)
+    if env:
+        return None if env.strip().lower() == "off" else Path(env).expanduser()
+    xdg = os.environ.get("XDG_DATA_HOME")
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
+    return base / "atx-splitter" / "logo-gate-events.jsonl"
 
 
 def _slope_total(xs: Sequence[float], ys: Sequence[float]) -> float:
