@@ -519,7 +519,10 @@ def _logo_sequence_pairs(job, strong, junctions, lead):
     duration = float(getattr(job, "D", 0.0) or 0.0)
     if duration > 0.0:
         tail = duration - (float(strong[-1].end) + lead)
-        if not 0.5 * median_gap <= tail <= 1.8 * median_gap:
+        # 最終話が長尺だとtailは中央値の2倍を超える（例: 25分周期で
+        # 最終話52分）。ここで弾くと正しいロゴ列全体がDPへ落ち、
+        # 予測周期との差で後半が欠落扱いになる。
+        if not 0.5 * median_gap <= tail <= 2.8 * median_gap:
             return None
     return [(i, i + offset, 2.0) for i in range(m)]
 

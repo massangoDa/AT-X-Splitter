@@ -187,6 +187,18 @@ class SequenceLayoutTest(unittest.TestCase):
         # Long first episode end center must be ~48min, not 24min.
         self.assertAlmostEqual(ends[0], 2882.0, delta=120.0)
 
+    def test_last_episode_long_tail_sequence(self):
+        # メイドインアビスS2実測: 25分周期、最終話だけ約52分。
+        ends = [1.2, 1501.2, 3001.2, 4501.2, 6001.2, 7501.2,
+                9001.1, 10501.2, 12061.1, 13561.1, 15121.1, 16621.1]
+        job = make_job(12, 19788.901667, 1650.0)
+        mapped = map_logo_occurrences(job, segments(ends))
+        self.assertEqual(mapped["matched_count"], 12)
+        self.assertEqual(mapped["extra_count"], 0)
+        self.assertEqual(mapped["sequence_long_rows"], [11])
+        self.assertAlmostEqual(
+            mapped["hypotheses"][(11, 3)]["position"], 16623.6, delta=2.0)
+
     def test_regular_layout_unchanged(self):
         mapper = load_mapper()
         ends = [1.2 + row * 1500.0 for row in range(12)]
