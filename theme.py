@@ -581,6 +581,10 @@ QWidget#longCell[selected="true"] { background: @SEL@; }
 
 QFrame#detailBar { background: @ACCENT_BG@; border-bottom: 1px solid @ACCENT_BORDER@; }
 QPlainTextEdit#detailPanel { background: @PANEL@; border: 1px solid @ACCENT_BORDER@; color: @BONE@; selection-background-color: @SEL@; }
+QTabWidget#detailTabs::pane { border: 1px solid @ACCENT_BORDER@; background: @PANEL@; }
+QTabBar::tab { background: @PANEL@; color: @DIM@; border: 1px solid @LINE@; padding: 6px 14px; }
+QTabBar::tab:selected { background: @ACCENT_BG@; color: @BONE@; border-color: @ACCENT_BORDER@; }
+QLabel#detailSummary { color: @BONE@; font-size: 13px; line-height: 1.6; }
 QFrame#pendingBar { background: @ACCENT_BG@; border: 1px solid @ACCENT_BORDER@; border-radius: 3px; }
 QLabel#pendingText { color: @DIM@; font-size: 11px; }
 QPushButton#applyBtn { background: transparent; border: 1px solid @ACCENT_LINE@; color: @AMBER@; border-radius: 2px; font-size: 10px; padding: 4px 10px; }

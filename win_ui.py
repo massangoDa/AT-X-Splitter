@@ -40,8 +40,10 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
+    QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTabWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -291,18 +293,59 @@ class WinUiMixin:
     def _build_detail_bar(self):
         bar = QFrame()
         bar.setObjectName("detailBar")
-        layout = QVBoxLayout(bar)
-        layout.setContentsMargins(18, 8, 18, 10)
-        layout.setSpacing(6)
-        title = QLabel("超詳細ワークスペース — 全機能")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(18, 7, 18, 7)
+        row.setSpacing(10)
+        title = QLabel("超詳細")
         title.setObjectName("cueTitle")
-        layout.addWidget(title)
+        row.addWidget(title)
+        self.detail_summary_label = QLabel("選択中の話をインスペクタで確認")
+        self.detail_summary_label.setObjectName("snapNote")
+        row.addWidget(self.detail_summary_label, 1)
+        self.detail_buttons = {}
+        for key, text in (("snap", "境界を自動補正"),
+                          ("split", "選択した話を分割")):
+            btn = QPushButton(text)
+            btn.setObjectName("snapBtn" if key == "snap" else "splitBtn")
+            btn.setFixedHeight(32)
+            btn.setCursor(Qt.PointingHandCursor)
+            row.addWidget(btn)
+            self.detail_buttons[key] = btn
+        return bar
+
+    def _build_detail_tabs(self):
+        tabs = QTabWidget()
+        tabs.setObjectName("detailTabs")
+        tabs.setFixedHeight(300)
+        self.detail_summary = QLabel()
+        self.detail_summary.setObjectName("detailSummary")
+        self.detail_summary.setWordWrap(True)
+        self.detail_summary.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.detail_summary.setContentsMargins(14, 12, 14, 12)
+        tabs.addTab(self.detail_summary, "概要")
+        self.detail_candidates = QPlainTextEdit()
+        self.detail_logo = QPlainTextEdit()
+        self.detail_learning = QPlainTextEdit()
+        self.detail_panel = QPlainTextEdit()
+        for edit in (self.detail_candidates, self.detail_logo,
+                     self.detail_learning, self.detail_panel):
+            edit.setObjectName("detailPanel")
+            edit.setReadOnly(True)
+            edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+            edit.setFont(mono_font(10))
+        tabs.addTab(self.detail_candidates, "候補")
+        tabs.addTab(self.detail_logo, "ロゴ")
+        tabs.addTab(self.detail_learning, "学習")
+        ops = QWidget()
+        grid = QGridLayout(ops)
+        grid.setContentsMargins(14, 12, 14, 12)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
         groups = [
             ("ファイル", [("open_file", "ファイルを開く／差し替え"),
                           ("open_dir", "出力フォルダ"),
                           ("theme", "配色"), ("about", "バージョン情報")]),
-            ("検出・補正", [("snap", "境界を自動補正"),
-                            ("logo", "AT-Xロゴ検出"),
+            ("検出・補正", [("logo", "AT-Xロゴ検出"),
                             ("align", "終了位置を揃える"),
                             ("reverify", "要確認を再検証"),
                             ("reverify_result", "再検証結果を確認"),
@@ -318,37 +361,39 @@ class WinUiMixin:
                       ("toggle_long", "選択話の長尺を切替"),
                       ("end_prev", "終了を前の候補へ"),
                       ("end_next", "終了を次の候補へ")]),
-            ("実行", [("split", "選択した話を分割"),
-                      ("cleanup", "元動画を移動して削除")]),
-            ("診断・学習", [("detail_current", "現在話の詳細"),
-                            ("copy_detail", "診断をコピー"),
-                            ("save_detail", "診断を保存"),
-                            ("learning_summary", "学習集計"),
-                            ("learning_replay", "学習リプレイ"),
-                            ("learning_latest", "最新学習イベント"),
-                            ("open_cache", "キャッシュを開く"),
-                            ("open_logs", "記録フォルダを開く"),
-                            ("open_config", "設定フォルダを開く")]),
+            ("実行", [("cleanup", "元動画を移動して削除")]),
+            ("診断", [("detail_current", "現在話の詳細"),
+                      ("copy_detail", "診断をコピー"),
+                      ("save_detail", "診断を保存"),
+                      ("learning_summary", "学習集計"),
+                      ("learning_replay", "学習リプレイ"),
+                      ("learning_latest", "最新学習イベント"),
+                      ("open_cache", "キャッシュを開く"),
+                      ("open_logs", "記録フォルダを開く"),
+                      ("open_config", "設定フォルダを開く")]),
         ]
-        self.detail_buttons = {}
+        row = 0
         for group_name, actions in groups:
-            row = QHBoxLayout()
-            row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(6)
             label = QLabel(group_name)
             label.setObjectName("fieldCaption")
-            label.setFixedWidth(72)
-            row.addWidget(label)
-            for key, text in actions:
+            grid.addWidget(label, row, 0)
+            for col, (key, text) in enumerate(actions, 1):
                 btn = QPushButton(text)
                 btn.setObjectName("reverifyBtn")
-                btn.setFixedHeight(28)
+                btn.setFixedHeight(30)
                 btn.setCursor(Qt.PointingHandCursor)
-                row.addWidget(btn)
+                grid.addWidget(btn, row + (col - 1) // 3,
+                               1 + (col - 1) % 3)
                 self.detail_buttons[key] = btn
-            row.addStretch(1)
-            layout.addLayout(row)
-        return bar
+            row += (len(actions) + 2) // 3
+        grid.setColumnStretch(4, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(ops)
+        tabs.addTab(scroll, "操作")
+        tabs.addTab(self.detail_panel, "生データ")
+        return tabs
 
     def _spec(self, caption, unit=""):
         w = QWidget()
@@ -747,16 +792,10 @@ class WinUiMixin:
         self.end_thumbs = StartThumbnailStrip(kind="end")
         self.end_thumbs.episode_clicked.connect(self.select_row)
         v.addWidget(self.end_thumbs)
-        self.detail_panel = QPlainTextEdit()
-        self.detail_panel.setObjectName("detailPanel")
-        self.detail_panel.setReadOnly(True)
-        self.detail_panel.setLineWrapMode(QPlainTextEdit.NoWrap)
-        self.detail_panel.setFixedHeight(168)
-        self.detail_panel.setFont(mono_font(10))
-        self.detail_panel.setPlaceholderText("超詳細モード")
-        self.detail_panel.hide()
+        self.detail_tabs = self._build_detail_tabs()
+        self.detail_tabs.hide()
         v.addSpacing(8)
-        v.addWidget(self.detail_panel)
+        v.addWidget(self.detail_tabs)
         return cue
 
     def _build_deck(self):
@@ -1006,17 +1045,16 @@ class WinUiMixin:
     def _set_detail_mode(self, enabled, persist=True):
         enabled = bool(enabled)
         self.detail_btn.setText("超詳細 ON" if enabled else "超詳細")
-        if hasattr(self, "detail_panel"):
-            self.detail_panel.setVisible(enabled)
+        if hasattr(self, "detail_tabs"):
+            self.detail_tabs.setVisible(enabled)
         if hasattr(self, "end_thumbs"):
             self.end_thumbs.setVisible(
                 enabled and bool(self.current_job.src))
         if hasattr(self, "detail_bar"):
             self.detail_bar.setVisible(enabled)
         if hasattr(self, "sidebar"):
-            self.sidebar.setFixedWidth(360 if enabled else 268)
-        if hasattr(self, "detail_panel"):
-            self.detail_panel.setFixedHeight(300 if enabled else 168)
+            self.sidebar.setFixedWidth(240 if enabled else 268)
+
         if hasattr(self, "table"):
             self.table.verticalHeader().setDefaultSectionSize(
                 26 if enabled else 32)
@@ -1034,10 +1072,11 @@ class WinUiMixin:
             self._detail_timer.stop()
 
     def _refresh_detail_panel(self, force=False):
-        if not hasattr(self, "detail_panel") or not self.detail_panel.isVisible():
+        if not hasattr(self, "detail_tabs") or not self.detail_tabs.isVisible():
             return
         text = getattr(self, "_detail_override", None) or self._detail_text()
         self._sync_detail_buttons()
+        self._refresh_detail_views()
         if force or text != self.detail_panel.toPlainText():
             bar = self.detail_panel.verticalScrollBar()
             pos = bar.value()
@@ -1157,12 +1196,57 @@ class WinUiMixin:
                 data = logo_learning.replay_events()
             else:
                 data = logo_learning.latest_event_detail()
-            self._detail_override = json.dumps(
-                data, ensure_ascii=False, indent=2, default=str)
+            text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
         except Exception as exc:
-            self._detail_override = f"学習情報の取得に失敗しました: {exc}"
-        self._refresh_detail_panel(force=True)
+            text = f"学習情報の取得に失敗しました: {exc}"
+        self.detail_learning.setPlainText(text)
+        self.detail_tabs.setCurrentWidget(self.detail_learning)
 
     def _open_path(self, path):
         path.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+    def _refresh_detail_views(self):
+        if not hasattr(self, "detail_summary"):
+            return
+        job = self.current_job
+        if not job.src:
+            self.detail_summary.setText("ファイルを選択してください。")
+            return
+        row = min(max(self.selected_row, 0), max(job.N - 1, 0))
+        start = job.vals.get((row, self.C_S), 0.0)
+        end = job.vals.get((row, self.C_E), 0.0)
+        report = job.anomaly_report
+        verdict = "未判定"
+        reason = ""
+        if report is not None:
+            ep = next((e for e in report.episodes if e.row == row), None)
+            if ep is not None:
+                verdict = "要確認" if ep.verdict == "review" else "正常"
+                reason = ep.primary_reason() or ""
+        self.detail_summary_label.setText(
+            f"{job.episode_label(row)}　{fmt(start)} → {fmt(end)}　"
+            f"長さ {fmt(end - start)}　{verdict}")
+        self.detail_summary.setText(
+            f"{job.episode_label(row)}\n\n"
+            f"開始　{fmt(start)}\n終了　{fmt(end)}\n"
+            f"長さ　{fmt(end - start)}\n判定　{verdict}"
+            + (f"（{reason}）" if reason else "")
+            + f"\n長尺　{'はい' if row < len(job.long) and job.long[row] else 'いいえ'}"
+            + f"\nロゴ出現　{len(job.logo_occurrences)}件"
+            + f"\n候補　開始 {len(job.snap_candidates.get((row, self.C_S), ()))}件 / "
+              f"終了 {len(job.snap_candidates.get((row, self.C_E), ()))}件")
+        cand_lines = []
+        for col, name in ((self.C_S, "開始"), (self.C_E, "終了")):
+            cand_lines.append(f"[{name}] 現在 {fmt(job.vals.get((row, col), 0))}")
+            for cand in sorted(job.snap_candidates.get((row, col), ()),
+                               key=lambda c: c.evidence, reverse=True):
+                cand_lines.append(
+                    f"  {fmt(cand.pos)}  証拠 {cand.evidence:.0f}  "
+                    f"{cand.source_label}" + ("  採用" if cand.chosen else ""))
+        self.detail_candidates.setPlainText("\n".join(cand_lines))
+        logo_lines = [f"状態: {job.logo_scan_state}",
+                      f"情報: {job.logo_scan_info}", ""]
+        logo_lines += [str(occ) for occ in job.logo_occurrences]
+        self.detail_logo.setPlainText("\n".join(logo_lines))
