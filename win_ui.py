@@ -234,7 +234,7 @@ class WinUiMixin:
         hint = QLabel(
             "話を選ぶと表の該当行が選択されます ／ "
             "黄色の境界をドラッグで調整（候補へ吸着） ／ "
-            "←→で選択話の終了を前後の候補へ ／ "
+            ←→で選択話の終了を前後の候補へ ／ Nで次の要確認 ／ Pで終了をプレビュー ／ "
             "右クリックで固定・検出除外")
         hint.setObjectName("tlHint")
         tl_foot.addWidget(hint)
@@ -568,6 +568,20 @@ class WinUiMixin:
         self.cue_count = QLabel("")
         self.cue_count.setObjectName("cueCount")
         head.addWidget(self.cue_count)
+        self.review_prev_btn = QPushButton("前の要確認")
+        self.review_prev_btn.setObjectName("linkBtn")
+        self.review_prev_btn.setFixedHeight(24)
+        self.review_prev_btn.setCursor(Qt.PointingHandCursor)
+        self.review_prev_btn.setToolTip("前の要確認の話へ移動します（Shift+N）")
+        self.review_prev_btn.setEnabled(False)
+        head.addWidget(self.review_prev_btn)
+        self.review_next_btn = QPushButton("次の要確認")
+        self.review_next_btn.setObjectName("linkBtn")
+        self.review_next_btn.setFixedHeight(24)
+        self.review_next_btn.setCursor(Qt.PointingHandCursor)
+        self.review_next_btn.setToolTip("次の要確認の話へ移動します（N）")
+        self.review_next_btn.setEnabled(False)
+        head.addWidget(self.review_next_btn)
         v.addLayout(head)
         v.addSpacing(8)
 
@@ -734,6 +748,10 @@ class WinUiMixin:
             self._on_range_edited)
         self.range_clear_btn.clicked.connect(self.clear_scan_range)
         self.header.toggle_all.connect(self.set_all_checked)
+        self.review_prev_btn.clicked.connect(
+            lambda: self._move_to_review(-1))
+        self.review_next_btn.clicked.connect(
+            lambda: self._move_to_review(1))
         self.time_delegate.preview_requested.connect(self.preview)
         self.about_btn.clicked.connect(self.show_about)
         self.theme_btn.clicked.connect(self._open_theme_menu)
@@ -761,6 +779,21 @@ class WinUiMixin:
         sc = QShortcut(QKeySequence("Right"), self)
         sc.activated.connect(lambda: self._move_selected_end_arrow(1))
 
+        for key, direction in (("Up", -1), ("Down", 1),
+                               ("J", 1), ("K", -1)):
+            sc = QShortcut(QKeySequence(key), self)
+            sc.activated.connect(
+                lambda direction=direction:
+                self._move_selected_episode(direction))
+        sc = QShortcut(QKeySequence("N"), self)
+        sc.activated.connect(lambda: self._move_to_review(1))
+        sc = QShortcut(QKeySequence("Shift+N"), self)
+        sc.activated.connect(lambda: self._move_to_review(-1))
+        sc = QShortcut(QKeySequence("P"), self)
+        sc.activated.connect(lambda: self._preview_selected(self.C_E))
+        sc = QShortcut(QKeySequence("Shift+P"), self)
+        sc.activated.connect(lambda: self._preview_selected(self.C_S))
+
     def _move_selected_end_arrow(self, direction):
         focus = self.focusWidget()
         # 文字・数値入力中と表のセル編集中は、カーソル移動を優先する。
@@ -778,3 +811,45 @@ class WinUiMixin:
             self.set_status(
                 f"{self.current_job.episode_label(self.selected_row)} の"
                 f"終了位置に{side}の候補がありません", "", "idle")
+
+
+    def _shortcut_blocked(self):
+        focus = self.focusWidget()
+        return (isinstance(focus, (QLineEdit, QSpinBox, QDoubleSpinBox))
+                or self.table.state() == QAbstractItemView.EditingState)
+
+    def _move_selected_episode(self, direction):
+        if self._shortcut_blocked() or not self.current_job.src:
+            return
+        row = min(max(self.selected_row + direction, 0),
+                  max(self.table.rowCount() - 1, 0))
+        self.select_row(row)
+
+    def _move_to_review(self, direction):
+        if self._shortcut_blocked() or not self.current_job.src:
+            return
+        rows = self._review_rows(self.current_job)
+        if not rows:
+            self.set_status("要確認の話はありません", "", "idle")
+            return
+        if direction > 0:
+            row = next((r for r in rows if r > self.selected_row), rows[0])
+        else:
+            row = next((r for r in reversed(rows)
+                        if r < self.selected_row), rows[-1])
+        self.select_row(row)
+        report = self.current_job.anomaly_report
+        reason = ""
+        if report is not None:
+            ep = next((e for e in report.episodes if e.row == row), None)
+            if ep is not None:
+                reason = ep.primary_reason() or ""
+        label = self.current_job.episode_label(row)
+        self.set_status(
+            f"要確認 {rows.index(row) + 1}/{len(rows)}: {label}"
+            + (f"（{reason}）" if reason else ""), "", "alert")
+
+    def _preview_selected(self, col):
+        if self._shortcut_blocked() or not self.current_job.src:
+            return
+        self.preview(self.selected_row, col)

@@ -274,6 +274,14 @@ class WinReverifyMixin:
         review_rows = self._review_rows(self.current_job)
         plan = getattr(self.current_job, "reverify_plan", None)
         self.reverify_btn.setVisible(bool(review_rows) and not cleaned)
+        if hasattr(self, "review_prev_btn"):
+            self.review_prev_btn.setEnabled(bool(review_rows))
+            self.review_next_btn.setEnabled(bool(review_rows))
+            label = f"要確認 {len(review_rows)}話" if review_rows else "要確認なし"
+            self.review_prev_btn.setToolTip(
+                f"{label}。前の要確認の話へ移動します（Shift+N）")
+            self.review_next_btn.setToolTip(
+                f"{label}。次の要確認の話へ移動します（N）")
         self.reverify_btn.setEnabled(
             not any_busy and bool(self.current_job.src)
             and not cleaned and bool(review_rows))
