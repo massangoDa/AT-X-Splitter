@@ -1059,9 +1059,6 @@ class WinUiMixin:
         self.detail_btn.setText("超詳細 ON" if enabled else "超詳細")
         if hasattr(self, "detail_tabs"):
             self.detail_tabs.setVisible(enabled)
-        if hasattr(self, "end_thumbs"):
-            self.end_thumbs.setVisible(
-                enabled and bool(self.current_job.src))
         if hasattr(self, "detail_bar"):
             self.detail_bar.setVisible(enabled)
         if hasattr(self, "sidebar"):
@@ -1074,8 +1071,8 @@ class WinUiMixin:
             QSettings("atx-splitter", "AT-X Splitter").setValue(
                 "ui/detail_mode", enabled)
         if hasattr(self, "end_thumbs"):
-            self.end_thumbs.set_fetch_enabled(enabled)
-            if enabled and self.current_job.src:
+            self.end_thumbs.set_fetch_enabled(True)
+            if self.current_job.src:
                 self._sync_start_thumbs()
         if enabled:
             self._refresh_detail_panel(force=True)

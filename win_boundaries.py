@@ -316,9 +316,7 @@ class WinBoundariesMixin:
                         (r, job.episode_label(r),
                          min(float(t), max(job.D - 0.1, 0.0))))
             self.end_thumbs.set_episodes(job, job.src, end_entries)
-            detail = hasattr(self, "detail_btn") and self.detail_btn.isChecked()
-            self.end_thumbs.setVisible(detail)
-            self.end_thumbs.set_fetch_enabled(detail)
+            self.end_thumbs.set_fetch_enabled(True)
         # 表示中のJobについて、取得済みサムネイルとロゴ区間の整合性を更新する。
         self._update_thumbnail_checks(job)
 
