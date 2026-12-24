@@ -303,10 +303,9 @@ class WinUiMixin:
         self.detail_summary_label.setObjectName("snapNote")
         row.addWidget(self.detail_summary_label, 1)
         self.detail_buttons = {}
-        for key, text in (("snap", "境界を自動補正"),
-                          ("split", "選択した話を分割")):
+        for key, text in (("snap", "境界を自動補正"),):
             btn = QPushButton(text)
-            btn.setObjectName("snapBtn" if key == "snap" else "splitBtn")
+            btn.setObjectName("snapBtn")
             btn.setFixedHeight(32)
             btn.setCursor(Qt.PointingHandCursor)
             row.addWidget(btn)
@@ -316,7 +315,7 @@ class WinUiMixin:
     def _build_detail_tabs(self):
         tabs = QTabWidget()
         tabs.setObjectName("detailTabs")
-        tabs.setFixedHeight(300)
+        tabs.setFixedHeight(240)
         self.detail_summary = QLabel()
         self.detail_summary.setObjectName("detailSummary")
         self.detail_summary.setWordWrap(True)
@@ -335,6 +334,8 @@ class WinUiMixin:
             edit.setFont(mono_font(10))
         tabs.addTab(self.detail_candidates, "候補")
         tabs.addTab(self.detail_logo, "ロゴ")
+        self.detail_learning.setPlainText(
+            "「操作」タブから学習集計・学習リプレイ・最新学習イベントを選ぶと、ここに表示されます。")
         tabs.addTab(self.detail_learning, "学習")
         ops = QWidget()
         grid = QGridLayout(ops)
@@ -379,7 +380,7 @@ class WinUiMixin:
             grid.addWidget(label, row, 0)
             for col, (key, text) in enumerate(actions, 1):
                 btn = QPushButton(text)
-                btn.setObjectName("reverifyBtn")
+                btn.setObjectName("detailOpBtn")
                 btn.setFixedHeight(30)
                 btn.setCursor(Qt.PointingHandCursor)
                 grid.addWidget(btn, row + (col - 1) // 3,
@@ -935,7 +936,8 @@ class WinUiMixin:
                 Path.home() / ".config" / "atx-splitter"),
         }
         for key, action in actions.items():
-            self.detail_buttons[key].clicked.connect(action)
+            if key in self.detail_buttons:
+                self.detail_buttons[key].clicked.connect(action)
         self._detail_timer = QTimer(self)
         self._detail_timer.setInterval(500)
         self._detail_timer.timeout.connect(self._refresh_detail_panel)
@@ -1000,20 +1002,30 @@ class WinUiMixin:
                 f"終了位置に{side}の候補がありません", "", "idle")
 
 
-    def _shortcut_blocked(self):
+    def _shortcut_blocked(self, letter=False):
         focus = self.focusWidget()
-        return (isinstance(focus, (QLineEdit, QSpinBox, QDoubleSpinBox))
-                or self.table.state() == QAbstractItemView.EditingState)
+        if (isinstance(focus, (QLineEdit, QSpinBox, QDoubleSpinBox))
+                or self.table.state() == QAbstractItemView.EditingState):
+            return True
+        # ボタン操作直後のJ/K/N/P誤爆を避ける。文字キーは表・タイムライン・
+        # サムネイル・詳細タブにフォーカスがあるときだけ効かせる。
+        if letter and focus is not None and not (
+                focus is self.table or focus is self.strip
+                or self.thumbs.isAncestorOf(focus)
+                or self.end_thumbs.isAncestorOf(focus)
+                or self.detail_tabs.isAncestorOf(focus)):
+            return True
+        return False
 
     def _move_selected_episode(self, direction):
-        if self._shortcut_blocked() or not self.current_job.src:
+        if self._shortcut_blocked(letter=True) or not self.current_job.src:
             return
         row = min(max(self.selected_row + direction, 0),
                   max(self.table.rowCount() - 1, 0))
         self.select_row(row)
 
     def _move_to_review(self, direction):
-        if self._shortcut_blocked() or not self.current_job.src:
+        if self._shortcut_blocked(letter=True) or not self.current_job.src:
             return
         rows = self._review_rows(self.current_job)
         if not rows:
@@ -1037,7 +1049,7 @@ class WinUiMixin:
             + (f"（{reason}）" if reason else ""), "", "alert")
 
     def _preview_selected(self, col):
-        if self._shortcut_blocked() or not self.current_job.src:
+        if self._shortcut_blocked(letter=True) or not self.current_job.src:
             return
         self.preview(self.selected_row, col)
 
@@ -1053,11 +1065,11 @@ class WinUiMixin:
         if hasattr(self, "detail_bar"):
             self.detail_bar.setVisible(enabled)
         if hasattr(self, "sidebar"):
-            self.sidebar.setFixedWidth(240 if enabled else 268)
+            self.sidebar.setFixedWidth(268)
 
         if hasattr(self, "table"):
             self.table.verticalHeader().setDefaultSectionSize(
-                26 if enabled else 32)
+                28 if enabled else 32)
         if persist:
             QSettings("atx-splitter", "AT-X Splitter").setValue(
                 "ui/detail_mode", enabled)
@@ -1157,12 +1169,11 @@ class WinUiMixin:
             "snap": self.snap_btn, "logo": self.logo_btn,
             "align": self.align_ends_btn, "reverify": self.reverify_btn,
             "reverify_result": self.reverify_result_btn,
-            "split": self.split_btn, "cleanup": self.cleanup_btn,
+            "cleanup": self.cleanup_btn,
             "open_dir": self.open_btn,
         }
         for key, source in mirrors.items():
             self.detail_buttons[key].setEnabled(source.isEnabled())
-        self.detail_buttons["split"].setText(self.split_btn.text())
         self.detail_buttons["snap"].setText(self.snap_btn.text())
 
     def _toggle_selected_long(self):
@@ -1229,21 +1240,24 @@ class WinUiMixin:
             f"{job.episode_label(row)}　{fmt(start)} → {fmt(end)}　"
             f"長さ {fmt(end - start)}　{verdict}")
         self.detail_summary.setText(
-            f"{job.episode_label(row)}\n\n"
-            f"開始　{fmt(start)}\n終了　{fmt(end)}\n"
-            f"長さ　{fmt(end - start)}\n判定　{verdict}"
-            + (f"（{reason}）" if reason else "")
-            + f"\n長尺　{'はい' if row < len(job.long) and job.long[row] else 'いいえ'}"
-            + f"\nロゴ出現　{len(job.logo_occurrences)}件"
-            + f"\n候補　開始 {len(job.snap_candidates.get((row, self.C_S), ()))}件 / "
-              f"終了 {len(job.snap_candidates.get((row, self.C_E), ()))}件")
+            f"<h2>{job.episode_label(row)}　{verdict}</h2>"
+            f"<table cellspacing='10'>"
+            f"<tr><td>開始</td><td><b>{fmt(start)}</b></td>"
+            f"<td>終了</td><td><b>{fmt(end)}</b></td>"
+            f"<td>長さ</td><td><b>{fmt(end - start)}</b></td></tr>"
+            f"<tr><td>長尺</td><td>{'はい' if row < len(job.long) and job.long[row] else 'いいえ'}</td>"
+            f"<td>ロゴ出現</td><td>{len(job.logo_occurrences)}件</td>"
+            f"<td>候補</td><td>開始 {len(job.snap_candidates.get((row, self.C_S), ()))}件 / "
+            f"終了 {len(job.snap_candidates.get((row, self.C_E), ()))}件</td></tr></table>"
+            + (f"<p>要確認の理由：{reason}</p>" if reason else
+               "<p>この話に要確認の理由はありません。</p>"))
         cand_lines = []
         for col, name in ((self.C_S, "開始"), (self.C_E, "終了")):
             cand_lines.append(f"[{name}] 現在 {fmt(job.vals.get((row, col), 0))}")
             for cand in sorted(job.snap_candidates.get((row, col), ()),
                                key=lambda c: c.evidence, reverse=True):
                 cand_lines.append(
-                    f"  {fmt(cand.pos)}  証拠 {cand.evidence:.0f}  "
+                    f"  {fmt(cand.pos)}  {'█' * min(20, int(cand.evidence / 5)):<20} {cand.evidence:.0f}  "
                     f"{cand.source_label}" + ("  採用" if cand.chosen else ""))
         self.detail_candidates.setPlainText("\n".join(cand_lines))
         logo_lines = [f"状態: {job.logo_scan_state}",

@@ -585,6 +585,9 @@ QTabWidget#detailTabs::pane { border: 1px solid @ACCENT_BORDER@; background: @PA
 QTabBar::tab { background: @PANEL@; color: @DIM@; border: 1px solid @LINE@; padding: 6px 14px; }
 QTabBar::tab:selected { background: @ACCENT_BG@; color: @BONE@; border-color: @ACCENT_BORDER@; }
 QLabel#detailSummary { color: @BONE@; font-size: 13px; line-height: 1.6; }
+QPushButton#detailOpBtn { background: transparent; border: 1px solid @LINE@; color: @DIM@; border-radius: 3px; font-size: 10px; text-align: center; padding: 0 8px; }
+QPushButton#detailOpBtn:hover { border-color: @ACCENT_LINE@; background: @ACCENT_BG@; color: @BONE@; }
+QPushButton#detailOpBtn:disabled { color: @FAINT@; border-color: @LINE_SOFT@; }
 QFrame#pendingBar { background: @ACCENT_BG@; border: 1px solid @ACCENT_BORDER@; border-radius: 3px; }
 QLabel#pendingText { color: @DIM@; font-size: 11px; }
 QPushButton#applyBtn { background: transparent; border: 1px solid @ACCENT_LINE@; color: @AMBER@; border-radius: 2px; font-size: 10px; padding: 4px 10px; }
