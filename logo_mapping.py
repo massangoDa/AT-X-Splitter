@@ -882,6 +882,7 @@ def map_logo_occurrences(job, segments, *, scan_range=None,
 
 def run_logo_full_scan(job, detector=None, scan_range=None, on_progress=None,
                        *, read_cache=True, write_cache=True, cache=None,
+                       cache_only=False,
                        **scan_kwargs) -> dict:
     """動画全体（または指定範囲）を低負荷で走査し、境界対応まで行う。
 
@@ -924,6 +925,8 @@ def run_logo_full_scan(job, detector=None, scan_range=None, on_progress=None,
     cache_info = {"hit": False, "key": None, "path": None}
 
     cached = cache.load(src, lo, hi, fingerprint) if read_cache else None
+    if cached is None and cache_only:
+        return None
     if cached is not None:
         segments = cached.segments
         stats = dict(cached.stats)

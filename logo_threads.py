@@ -334,7 +334,40 @@ class LogoScanThread(QThread):
             det.cancel_check = self.isInterruptionRequested
             if self.full:
                 results = None
-                if self.gate_mode in ("skip", "log") and self.scan_range is None:
+                if (self.read_cache and self.scan_range is None
+                        and self.gate_mode in ("skip", "log")):
+                    # 全体走査キャッシュがあるなら、ゲート窓確認を払う前に
+                    # 使う。ロゴなし作品（segments=0）でも同じで、毎回の
+                    # 窓確認・周期確認を繰り返さない。
+                    cached_mapping = run_logo_full_scan(
+                        self.job, detector=det, scan_range=None,
+                        on_progress=self._on_full_progress,
+                        read_cache=True, cache_only=True)
+                    if cached_mapping is not None:
+                        self.effective_full = True
+                        self.mapping = cached_mapping
+                        self.occurrences = list(
+                            cached_mapping.get("occurrences") or ())
+                        self.hypotheses = dict(
+                            cached_mapping.get("hypotheses") or {})
+                        self.scan_stats = dict(
+                            cached_mapping.get("stats") or {})
+                        results = dict(cached_mapping.get("assigned") or {})
+                        segments = cached_mapping.get("segments") or []
+                        self.gate = {
+                            "decision": "cache_hit",
+                            "reasons": (["logo_absent"] if not segments
+                                        else ["cache_hit"]),
+                            "features": {},
+                            "mode": self.gate_mode,
+                            "gate_seconds": 0.0,
+                        }
+                        LOGO_LOG.info(
+                            "logo gate skipped by cache: job=%s segments=%d",
+                            getattr(self.job, "title", ""), len(segments))
+                if (results is None
+                        and self.gate_mode in ("skip", "log")
+                        and self.scan_range is None):
                     # 条件付き全体走査: E02以降の予測開始位置±12秒だけを
                     # 先に確認し、規則的レイアウトで説明できれば全体走査を
                     # 省略する。説明できなければ全体走査へ進み、Snapperは
