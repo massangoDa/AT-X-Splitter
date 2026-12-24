@@ -569,6 +569,8 @@ class WinSplitMixin:
         # リセットしたJobのサムネイル取得・追加調査を止め、表示も残さない。
         self._abort_thumbnail_probes()
         self.thumbs.clear()
+        if hasattr(self, "end_thumbs"):
+            self.end_thumbs.clear()
         self.setWindowTitle(f"AT-X Splitter {VERSION}")
         self.set_empty_note(note or "mp4 / mkv / ts　ドラッグ＆ドロップ対応")
         self._refresh_job_list()
@@ -699,6 +701,8 @@ class WinSplitMixin:
 
         # サムネイル取得スレッドとffmpegを止める。
         self.thumbs.shutdown()
+        if hasattr(self, "end_thumbs"):
+            self.end_thumbs.shutdown()
 
         # クリーンな終了
         super().closeEvent(e)

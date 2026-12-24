@@ -1964,8 +1964,10 @@ class StartThumbItem(QWidget):
     _IDLE, _LOADING, _READY, _FAILED, _WAITING = (
         "idle", "loading", "ready", "failed", "waiting")
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, kind="start"):
         super().__init__(parent)
+        self.kind = kind
+        self.position_label = "終了位置" if kind == "end" else "開始位置"
         self.setFixedSize(self.WIDTH, self.HEIGHT)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.PointingHandCursor)
@@ -2070,6 +2072,8 @@ class StartThumbItem(QWidget):
     @property
     def fetch_time(self):
         """この話のサムネイルを取得する動画内時刻（開始の5秒前）。"""
+        if self.kind == "end":
+            return max(0.0, round(float(self.time) - 2.0, 3))
         return thumbnail_fetch_time(self.time)
 
     @property
@@ -2081,7 +2085,7 @@ class StartThumbItem(QWidget):
         return self._image_key
 
     def _refresh_meta(self):
-        tip = f"{self.label} の開始位置 {fmt(self.time)}"
+        tip = f"{self.label} の{self.position_label} {fmt(self.time)}"
         tip += f"\n取得位置 {fmt(self.fetch_time)}"
         if self._state == self._FAILED:
             tip += "\nサムネイルを取得できませんでした"
@@ -2090,7 +2094,7 @@ class StartThumbItem(QWidget):
         elif self._state == self._LOADING:
             tip += "\nサムネイルを取得しています…"
         elif self._state == self._WAITING:
-            tip += "\n開始位置の確定を待っています…"
+            tip += f"\n{self.position_label}の確定を待っています…"
         logo = self.logo_result
         if logo is not None:
             level = "検出" if logo.detected else "弱い"
@@ -2112,8 +2116,8 @@ class StartThumbItem(QWidget):
                 if lead is not None:
                     tip += f"（開始との差 {float(lead):+.1f} 秒）"
         self.setToolTip(tip)
-        self.setAccessibleName(f"{self.label} の開始位置")
-        desc = (f"{self.label} の開始位置 {fmt(self.time)}、"
+        self.setAccessibleName(f"{self.label} の{self.position_label}")
+        desc = (f"{self.label} の{self.position_label} {fmt(self.time)}、"
                 f"取得位置 {fmt(self.fetch_time)} のサムネイル。")
         if check:
             desc += f"ロゴ整合性: {check.get('label', '')}。"
@@ -2278,8 +2282,10 @@ class StartThumbnailStrip(QWidget):
 
     FETCH_DELAY_MS = 280
 
-    def __init__(self, parent=None, service=None):
+    def __init__(self, parent=None, service=None, kind="start"):
         super().__init__(parent)
+        self.kind = kind
+        self.position_label = "終了位置" if kind == "end" else "開始位置"
         self._job = None
         self._job_id = None
         self._src = None
@@ -2322,7 +2328,7 @@ class StartThumbnailStrip(QWidget):
 
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("開始位置")
+        title = QLabel(self.position_label)
         title.setObjectName("thumbTitle")
         self._title = title
         head.addWidget(title)
@@ -2353,9 +2359,9 @@ class StartThumbnailStrip(QWidget):
         outer.addWidget(self._scroll)
 
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setAccessibleName("開始位置のサムネイル")
+        self.setAccessibleName(f"{self.position_label}のサムネイル")
         self.setAccessibleDescription(
-            "各話の開始位置の5秒前（動画先頭は0秒）のフレームを"
+            f"各話の{self.position_label}付近のフレームを"
             "横並びで表示します。"
             "サムネイルをクリックすると、その話を選択します。")
 
@@ -2398,7 +2404,7 @@ class StartThumbnailStrip(QWidget):
         self._entries = entries
 
         for item, (row, label, t) in zip(self._items, entries):
-            fetch_time = thumbnail_fetch_time(t)
+            fetch_time = (max(0.0, round(float(t) - 2.0, 3)) if self.kind == "end" else thumbnail_fetch_time(t))
             key = thumbnail_key(self._job_id, self._src, fetch_time)
             old_key = item.key
             was_loading = item.needs_fetch
@@ -2587,7 +2593,7 @@ class StartThumbnailStrip(QWidget):
 
     def _on_thumb_assessed(self, key, result):
         """取得済み画像のロゴ照合結果を受け取り、表示中の話へ反映する。"""
-        if result is None:
+        if self.kind != "start" or result is None:
             return
         self._logo_results[key] = result
         self._logo_results.move_to_end(key)
@@ -2753,7 +2759,7 @@ class StartThumbnailStrip(QWidget):
                 widget.setParent(None)
         self._items = []
         for _ in range(count):
-            item = StartThumbItem(self._container)
+            item = StartThumbItem(self._container, kind=self.kind)
             item.clicked.connect(self.episode_clicked)
             self._row.insertWidget(self._row.count() - 1, item)
             self._items.append(item)

@@ -288,6 +288,8 @@ class WinBoundariesMixin:
         job = self.current_job
         if not job.src:
             self.thumbs.clear()
+            if hasattr(self, "end_thumbs"):
+                self.end_thumbs.clear()
             return
         # 境界検出・ロゴ検出中もサムネイル取得は止めない。同じNASを
         # 奪い合わないよう、取得の並列数だけを絞る。確定した開始位置から
@@ -295,6 +297,8 @@ class WinBoundariesMixin:
         busy = ((self.snapping and self._snap_job is job)
                 or (self.logo_scanning and self._logo_job is job))
         self.thumbs.set_boundary_busy(busy)
+        if hasattr(self, "end_thumbs"):
+            self.end_thumbs.set_boundary_busy(busy)
         entries = []
         for r in range(self.table.rowCount()):
             t = job.vals.get((r, self.C_S))
@@ -303,6 +307,15 @@ class WinBoundariesMixin:
             entries.append((r, job.episode_label(r), float(t)))
         self.thumbs.set_episodes(
             job, job.src, entries, fetch_rows=self._thumb_settled_rows(job))
+        if hasattr(self, "end_thumbs"):
+            end_entries = []
+            for r in range(self.table.rowCount()):
+                t = job.vals.get((r, self.C_E))
+                if t is not None:
+                    end_entries.append(
+                        (r, job.episode_label(r),
+                         min(float(t), max(job.D - 0.1, 0.0))))
+            self.end_thumbs.set_episodes(job, job.src, end_entries)
         # 表示中のJobについて、取得済みサムネイルとロゴ区間の整合性を更新する。
         self._update_thumbnail_checks(job)
 
@@ -821,6 +834,8 @@ class WinBoundariesMixin:
                 nm.setForeground(QBrush(qcol("bone" if selected else "dim")))
         if hasattr(self, "thumbs"):
             self.thumbs.set_selected(self.selected_row)
+            if hasattr(self, "end_thumbs"):
+                self.end_thumbs.set_selected(self.selected_row)
 
     def on_selection_changed(self):
         r = self.table.currentRow()
